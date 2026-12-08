@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router';
 import { apiRequest } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { fieldErrorsFromApi } from '../auth/validation.js';
+import PhotoGallery from '../components/PhotoGallery.jsx';
 import ReportForm from '../components/ReportForm.jsx';
 import { useApiData } from '../hooks/useApiData.js';
 import { FINDER_CLAIM_LABELS } from '../lib/claimText.js';
@@ -126,7 +127,7 @@ function ReportDetail({ id }) {
             </div>
           ) : (
             <>
-              {report.imageUrl && <img src={report.imageUrl} alt="The reported item" className="mt-6 max-h-96 rounded-lg border border-neutral-200 object-contain" />}
+              <PhotoGallery urls={report.imageUrls} alt="The reported item" className="mt-6" />
               <dl className="mt-6 space-y-4">
                 <div>
                   <dt className="text-sm text-neutral-500">Description</dt>

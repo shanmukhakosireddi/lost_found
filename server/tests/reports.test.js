@@ -59,7 +59,7 @@ beforeEach(async () => {
 function build(req, user, fields = {}, file) {
   if (user) req.set('Authorization', bearer(user));
   for (const [k, v] of Object.entries(fields)) req.field(k, String(v));
-  if (file) req.attach('image', file.buffer, { filename: file.name || 'photo.jpg', contentType: file.type || 'image/jpeg' });
+  for (const f of [].concat(file || [])) req.attach('images', f.buffer, { filename: f.name || 'photo.jpg', contentType: f.type || 'image/jpeg' });
   return req;
 }
 const create = (user, fields, file, a = app) => build(request(a).post('/api/reports'), user, fields, file);
@@ -258,8 +258,46 @@ describe('creating a report', () => {
       expect(storage.uploads).toHaveLength(1);
       expect(storage.uploads[0].folder).toBe(`lost-found/${venueA.id}`);
       expect(res.body.report.imageUrl).toBe(`https://img.test/${storage.uploads[0].publicId}.jpg`);
+      expect(res.body.report.imageUrls).toEqual([res.body.report.imageUrl]);
       expect(JSON.stringify(res.body)).not.toContain('publicId');
-      expect((await Report.findById(res.body.report.id)).image.publicId).toBe(storage.uploads[0].publicId);
+      expect((await Report.findById(res.body.report.id)).images[0].publicId).toBe(storage.uploads[0].publicId);
+    });
+
+    it('stores up to 4 photos in order; the first is imageUrl', async () => {
+      const res = await create(studentA, lost, [image(), image(png()), image(webp()), image()]);
+      expect(res.status).toBe(201);
+      expect(storage.uploads).toHaveLength(4);
+      expect(res.body.report.imageUrls).toHaveLength(4);
+      expect(res.body.report.imageUrl).toBe(res.body.report.imageUrls[0]);
+      expect((await Report.findById(res.body.report.id)).images).toHaveLength(4);
+    });
+
+    it('rejects a fifth photo without uploading anything', async () => {
+      const res = await create(studentA, lost, [image(), image(), image(), image(), image()]);
+      expect(res.status).toBe(400);
+      expect(storage.uploads).toHaveLength(0);
+      expect(await Report.countDocuments()).toBe(0);
+    });
+
+    it('uploads nothing when one of several photos is not an image', async () => {
+      const res = await create(studentA, lost, [image(), { buffer: text(), name: 'cat.jpg' }]);
+      expect(res.status).toBe(400);
+      expect(res.body.details[0].path).toBe('image');
+      expect(storage.uploads).toHaveLength(0);
+    });
+
+    it('deletes the photos already uploaded when a later upload fails', async () => {
+      const original = storage.upload;
+      storage.upload = async (buffer, opts) => {
+        if (storage.uploads.length >= 1) throw new Error('cloudinary is down');
+        return original(buffer, opts);
+      };
+      const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await create(studentA, lost, [image(), image()]);
+      errors.mockRestore();
+      expect(res.status).toBe(502);
+      expect(storage.destroyed).toEqual([storage.uploads[0].publicId]);
+      expect(await Report.countDocuments()).toBe(0);
     });
 
     it.each([
@@ -282,10 +320,7 @@ describe('creating a report', () => {
       expect(storage.uploads).toHaveLength(0);
     });
 
-    it('rejects two files and a wrongly named file field', async () => {
-      const two = request(app).post('/api/reports').set('Authorization', bearer(studentA)).field('kind', 'lost').field('category', 'phone');
-      two.attach('image', jpeg(), 'a.jpg').attach('image', jpeg(), 'b.jpg');
-      expect((await two).status).toBe(400);
+    it('rejects a wrongly named file field', async () => {
       const wrong = request(app).post('/api/reports').set('Authorization', bearer(studentA)).field('kind', 'lost').field('category', 'phone');
       wrong.attach('photo', jpeg(), 'a.jpg');
       expect((await wrong).status).toBe(400);
@@ -518,14 +553,63 @@ describe('editing a report', () => {
 
   describe('image changes', () => {
     const withImage = (user, publicId = 'lost-found/old') =>
-      seedReport(user, { description: undefined, image: { url: 'https://img.test/old.jpg', publicId } });
+      seedReport(user, { description: undefined, images: [{ url: 'https://img.test/old.jpg', publicId }] });
 
-    it('replaces the image and deletes the old one', async () => {
+    const removing = (...ids) => ({ removeImages: JSON.stringify(ids) });
+
+    it('replaces the image (remove + add) and deletes the old one', async () => {
+      const r = await withImage(studentA);
+      const res = await patch(studentA, r.id, removing('https://img.test/old.jpg'), image(png()));
+      expect(res.status).toBe(200);
+      expect(res.body.report.imageUrls).toEqual([`https://img.test/${storage.uploads[0].publicId}.jpg`]);
+      expect(storage.destroyed).toEqual(['lost-found/old']);
+    });
+
+    it('adds a photo while keeping the existing one', async () => {
       const r = await withImage(studentA);
       const res = await patch(studentA, r.id, {}, image(png()));
       expect(res.status).toBe(200);
-      expect(res.body.report.imageUrl).toBe(`https://img.test/${storage.uploads[0].publicId}.jpg`);
-      expect(storage.destroyed).toEqual(['lost-found/old']);
+      expect(res.body.report.imageUrls).toEqual(['https://img.test/old.jpg', `https://img.test/${storage.uploads[0].publicId}.jpg`]);
+      expect(storage.destroyed).toEqual([]);
+    });
+
+    it('refuses to go over 4 photos', async () => {
+      const r = await seedReport(studentA, {
+        images: [1, 2, 3].map((n) => ({ url: `https://img.test/${n}.jpg`, publicId: `lost-found/${n}` })),
+      });
+      const res = await patch(studentA, r.id, {}, [image(), image()]);
+      expect(res.status).toBe(400);
+      expect(res.body.details[0].path).toBe('images');
+      expect(storage.uploads).toHaveLength(0);
+      expect((await Report.findById(r.id)).images).toHaveLength(3);
+    });
+
+    it('removes one photo of several and keeps the others', async () => {
+      const r = await seedReport(studentA, {
+        images: [1, 2].map((n) => ({ url: `https://img.test/${n}.jpg`, publicId: `lost-found/${n}` })),
+      });
+      const res = await patch(studentA, r.id, removing('https://img.test/1.jpg'));
+      expect(res.status).toBe(200);
+      expect(res.body.report.imageUrls).toEqual(['https://img.test/2.jpg']);
+      expect(storage.destroyed).toEqual(['lost-found/1']);
+    });
+
+    it('rejects removing a photo that is not on the report', async () => {
+      const r = await withImage(studentA);
+      const res = await patch(studentA, r.id, removing('https://img.test/someone-elses.jpg'));
+      expect(res.status).toBe(400);
+      expect(res.body.details[0].path).toBe('removeImages');
+      expect(storage.destroyed).toEqual([]);
+    });
+
+    it('still reads and edits a legacy single-photo report', async () => {
+      const r = await seedReport(studentA, { image: { url: 'https://img.test/legacy.jpg', publicId: 'lost-found/legacy' } });
+      expect((await get(studentA, r.id)).body.report.imageUrls).toEqual(['https://img.test/legacy.jpg']);
+      const res = await patch(studentA, r.id, {}, image());
+      expect(res.body.report.imageUrls).toHaveLength(2);
+      const stored = await Report.findById(r.id);
+      expect(stored.images).toHaveLength(2);
+      expect(stored.image).toBeUndefined();
     });
 
     it('adds an image to a report that had none', async () => {
@@ -537,19 +621,20 @@ describe('editing a report', () => {
     });
 
     it('removes the image when other content remains', async () => {
-      const r = await seedReport(studentA, { image: { url: 'https://img.test/old.jpg', publicId: 'lost-found/old' } });
-      const res = await patch(studentA, r.id, { removeImage: true });
+      const r = await seedReport(studentA, { images: [{ url: 'https://img.test/old.jpg', publicId: 'lost-found/old' }] });
+      const res = await patch(studentA, r.id, removing('https://img.test/old.jpg'));
       expect(res.status).toBe(200);
       expect(res.body.report.imageUrl).toBeNull();
+      expect(res.body.report.imageUrls).toEqual([]);
       expect(storage.destroyed).toEqual(['lost-found/old']);
     });
 
     it('refuses to remove the only thing a report has, and deletes nothing', async () => {
       const r = await withImage(studentA);
-      const res = await patch(studentA, r.id, { removeImage: true });
+      const res = await patch(studentA, r.id, removing('https://img.test/old.jpg'));
       expect(res.status).toBe(400);
       expect(storage.destroyed).toEqual([]);
-      expect((await Report.findById(r.id)).image.publicId).toBe('lost-found/old');
+      expect((await Report.findById(r.id)).images[0].publicId).toBe('lost-found/old');
     });
 
     it('keeps the old image when the new upload fails', async () => {
@@ -558,7 +643,7 @@ describe('editing a report', () => {
       const res = await patch(studentA, r.id, {}, image());
       expect(res.status).toBe(502);
       expect(storage.destroyed).toEqual([]);
-      expect((await Report.findById(r.id)).image.publicId).toBe('lost-found/old');
+      expect((await Report.findById(r.id)).images[0].publicId).toBe('lost-found/old');
     });
 
     it('rejects a non-image file without uploading', async () => {
@@ -572,7 +657,7 @@ describe('editing a report', () => {
       const r = await withImage(studentA);
       storage.failDestroy = true;
       const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
-      const res = await patch(studentA, r.id, {}, image());
+      const res = await patch(studentA, r.id, removing('https://img.test/old.jpg'), image());
       errors.mockRestore();
       expect(res.status).toBe(200);
     });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { apiRequest } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import PhotoGallery from '../components/PhotoGallery.jsx';
 import { useApiData } from '../hooks/useApiData.js';
 import { CLAIM_STATUS_LABELS } from '../lib/claimText.js';
 import { categoryLabel, formatWhen } from '../lib/reportText.js';
@@ -71,7 +72,7 @@ function Claim({ id }) {
 
           {claim.report && (
             <div className="mt-6 flex gap-4 rounded-lg border border-neutral-200 p-4">
-              {claim.report.imageUrl && <img src={claim.report.imageUrl} alt="The found item" className="h-24 w-24 rounded object-cover" />}
+              <PhotoGallery urls={claim.report.imageUrls} alt="The found item" mainClassName="h-24 w-24 rounded object-cover" className="shrink-0" />
               <div className="text-sm text-neutral-700">
                 <p className="text-neutral-900">{claim.report.description || 'No description'}</p>
                 <p className="mt-1 text-neutral-500">

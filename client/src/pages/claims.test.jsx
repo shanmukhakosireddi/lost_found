@@ -15,6 +15,7 @@ const card = {
   category: 'phone',
   description: 'Black smartphone, cracked screen',
   imageUrl: 'https://img.test/f1.jpg',
+  imageUrls: ['https://img.test/f1.jpg'],
   occurredAt: '2026-03-02T09:00:00.000Z',
   areaName: 'Library',
   zoneName: null,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { apiRequest } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import PhotoGallery from '../components/PhotoGallery.jsx';
 import { useApiData } from '../hooks/useApiData.js';
 import { categoryLabel, formatWhen } from '../lib/reportText.js';
 
@@ -131,8 +132,13 @@ function MatchCard({ match, categories, canClaim, claiming, busy, onClaim }) {
   return (
     <li className="overflow-hidden rounded-lg border border-neutral-200">
       <div className="flex flex-col sm:flex-row">
-        {report.imageUrl ? (
-          <img src={report.imageUrl} alt={`${report.kind === 'found' ? 'Found' : 'Lost'} item`} className="h-48 w-full object-cover sm:h-auto sm:w-56" />
+        {report.imageUrls?.length ? (
+          <PhotoGallery
+            urls={report.imageUrls}
+            alt={`${report.kind === 'found' ? 'Found' : 'Lost'} item`}
+            mainClassName="h-48 w-full object-cover sm:h-56"
+            className="w-full p-0 sm:w-56 sm:shrink-0"
+          />
         ) : (
           <div className="flex h-48 w-full items-center justify-center bg-neutral-100 text-sm text-neutral-500 sm:h-auto sm:w-56">No photo</div>
         )}

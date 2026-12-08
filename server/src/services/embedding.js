@@ -1,9 +1,10 @@
 const Report = require('../models/Report');
+const { imagesOf } = require('../utils/reportImages');
 
-// The description only. Candidates are already filtered to the same category, so a category label in
-// the text would be shared by every pair and (measured) makes unrelated items look alike.
+// The first photo and the description. Candidates are already filtered to the same category, so a category
+// label in the text would be shared by every pair and (measured) makes unrelated items look alike.
 function embeddingInputs(report) {
-  return { imageUrl: report.image?.url, text: report.description || undefined };
+  return { imageUrl: imagesOf(report)[0]?.url, text: report.description || undefined };
 }
 
 // Computes and caches the vectors of one report. Never throws: a failure just leaves the report

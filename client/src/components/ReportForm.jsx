@@ -10,6 +10,7 @@ export function toLocalInput(date) {
 }
 
 const FIVE_MINUTES = 5 * 60 * 1000;
+export const MAX_PHOTOS = 4;
 
 // Used both to file a new report (no `initial`) and to edit an existing one (`initial` = the report).
 // It never decides anything on its own: it validates quickly, builds FormData, and hands it to onSubmit.
@@ -24,24 +25,25 @@ export default function ReportForm({ kind, categories, venue, initial, submitLab
   const [latestAllowed] = useState(() => toLocalInput(new Date()));
   const [privateDetails, setPrivateDetails] = useState(initial?.privateDetails ?? '');
 
-  const [imageFile, setImageFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState(null);
-  const [removeImage, setRemoveImage] = useState(false);
+  // Photos already on the report (by URL), the ones the user took off, and newly chosen ones.
+  const [existingUrls, setExistingUrls] = useState(() => initial?.imageUrls ?? (initial?.imageUrl ? [initial.imageUrl] : []));
+  const [removedUrls, setRemovedUrls] = useState([]);
+  const [newPhotos, setNewPhotos] = useState([]); // { file, previewUrl }
   const [imageError, setImageError] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [localErrors, setLocalErrors] = useState({});
-  const previewRef = useRef(null);
+  const previewsRef = useRef([]);
 
   useEffect(
     () => () => {
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
     },
     [],
   );
 
   const errors = { ...serverErrors, ...localErrors };
-  const existingImage = editing && initial.imageUrl && !removeImage ? initial.imageUrl : null;
-  const shownImage = previewUrl || existingImage;
+  const photos = [...existingUrls.map((url) => ({ url, existing: true })), ...newPhotos.map((p) => ({ url: p.previewUrl, previewUrl: p.previewUrl }))];
+  const canAddMore = photos.length < MAX_PHOTOS;
 
   // The venue only lists areas that are still active. Keep a report's current one selectable.
   const areas = venue.areas.map((a) => ({ id: a.id, name: a.name, zones: a.zones }));
@@ -54,34 +56,42 @@ export default function ReportForm({ kind, categories, venue, initial, submitLab
       ? [...zones, { id: zoneId, name: `${initial?.location.zoneName ?? 'Current zone'} (no longer available)` }]
       : zones;
 
-  async function handleFile(e) {
+  async function handleFiles(e) {
     const input = e.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    setImageError('');
+    const chosen = Array.from(input.files ?? []);
+    if (chosen.length === 0) return;
+    const room = MAX_PHOTOS - photos.length;
+    setImageError(chosen.length > room ? `You can add up to ${MAX_PHOTOS} photos. Only the first ${room} were used.` : '');
     setPreparing(true);
     try {
-      const prepared = await prepareImage(file);
-      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-      previewRef.current = URL.createObjectURL(prepared);
-      setPreviewUrl(previewRef.current);
-      setImageFile(prepared);
-      setRemoveImage(false);
-    } catch (err) {
-      setImageError(err.message);
+      const added = [];
+      for (const file of chosen.slice(0, room)) {
+        try {
+          const prepared = await prepareImage(file);
+          const previewUrl = URL.createObjectURL(prepared);
+          previewsRef.current.push(previewUrl);
+          added.push({ file: prepared, previewUrl });
+        } catch (err) {
+          setImageError(err.message);
+        }
+      }
+      if (added.length) setNewPhotos((current) => [...current, ...added]);
     } finally {
       setPreparing(false);
       input.value = '';
     }
   }
 
-  function clearPhoto() {
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    previewRef.current = null;
-    setPreviewUrl(null);
-    setImageFile(null);
+  function removePhoto(photo) {
     setImageError('');
-    if (editing && initial.imageUrl) setRemoveImage(true);
+    if (photo.existing) {
+      setExistingUrls((urls) => urls.filter((u) => u !== photo.url));
+      setRemovedUrls((urls) => [...urls, photo.url]);
+    } else {
+      URL.revokeObjectURL(photo.previewUrl);
+      previewsRef.current = previewsRef.current.filter((u) => u !== photo.previewUrl);
+      setNewPhotos((current) => current.filter((p) => p.previewUrl !== photo.previewUrl));
+    }
   }
 
   function handleSubmit(e) {
@@ -89,7 +99,7 @@ export default function ReportForm({ kind, categories, venue, initial, submitLab
     const found = {};
     if (!category) found.category = 'Choose a category';
     const hasLocation = areaId || landmark.trim() || initial?.location.coordinates;
-    if (!imageFile && !existingImage && !description.trim() && !hasLocation) {
+    if (photos.length === 0 && !description.trim() && !hasLocation) {
       found.description = 'Add a photo, a description or a location';
     }
     if (!occurredAt) found.occurredAt = 'Choose when this happened';
@@ -106,8 +116,8 @@ export default function ReportForm({ kind, categories, venue, initial, submitLab
     form.set('zoneId', areaId ? zoneId : '');
     form.set('landmark', landmark.trim());
     if (kind === 'found') form.set('privateDetails', privateDetails.trim());
-    if (imageFile) form.set('image', imageFile);
-    else if (removeImage) form.set('removeImage', 'true');
+    newPhotos.forEach((p) => form.append('images', p.file));
+    if (removedUrls.length) form.set('removeImages', JSON.stringify(removedUrls));
     onSubmit(form);
   }
 
@@ -140,28 +150,42 @@ export default function ReportForm({ kind, categories, venue, initial, submitLab
       />
 
       <fieldset>
-        <legend className="block text-sm font-medium text-neutral-800">Photo</legend>
-        {shownImage && (
-          <img src={shownImage} alt="Selected item" className="mt-2 max-h-64 rounded-lg border border-neutral-200 object-contain" />
+        <legend className="block text-sm font-medium text-neutral-800">Photos</legend>
+        {photos.length > 0 && (
+          <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {photos.map((photo, i) => (
+              <li key={photo.url} className="relative">
+                <img src={photo.url} alt={`Photo ${i + 1}`} className="aspect-square w-full rounded-lg border border-neutral-200 object-cover" />
+                <button
+                  type="button"
+                  onClick={() => removePhoto(photo)}
+                  aria-label={`Remove photo ${i + 1}`}
+                  className="absolute right-1.5 top-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs text-neutral-900 shadow"
+                >
+                  Remove
+                </button>
+                {i === 0 && <span className="absolute bottom-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-xs text-neutral-700">Main photo</span>}
+              </li>
+            ))}
+          </ul>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <label className="cursor-pointer rounded-full border border-neutral-900 px-5 py-2 text-sm">
-            {shownImage ? 'Replace photo' : 'Add a photo'}
-            <input type="file" accept="image/*" onChange={handleFile} disabled={preparing} className="sr-only" aria-label="Photo file" />
-          </label>
-          {shownImage && (
-            <button type="button" onClick={clearPhoto} className="text-sm text-neutral-700 underline">
-              Remove photo
-            </button>
+          {canAddMore && (
+            <label className="cursor-pointer rounded-full border border-neutral-900 px-5 py-2 text-sm">
+              {photos.length > 0 ? 'Add more photos' : 'Add photos'}
+              <input type="file" accept="image/*" multiple onChange={handleFiles} disabled={preparing} className="sr-only" aria-label="Photo file" />
+            </label>
           )}
-          {preparing && <span role="status" className="text-sm text-neutral-500">Preparing photo…</span>}
+          {preparing && <span role="status" className="text-sm text-neutral-500">Preparing photos…</span>}
         </div>
-        {(imageError || errors.image) && (
+        {(imageError || errors.image || errors.images || errors.removeImages) && (
           <p role="alert" className="mt-2 text-sm text-red-700">
-            {imageError || errors.image}
+            {imageError || errors.image || errors.images || errors.removeImages}
           </p>
         )}
-        <p className="mt-2 text-sm text-neutral-500">Photos are shrunk on your device and location data is removed.</p>
+        <p className="mt-2 text-sm text-neutral-500">
+          Up to {MAX_PHOTOS} photos. The first one is used to find matches. Photos are shrunk on your device and location data is removed.
+        </p>
       </fieldset>
 
       <div className="grid gap-5 sm:grid-cols-2">

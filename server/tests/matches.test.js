@@ -90,7 +90,7 @@ describe('embedding lifecycle', () => {
   const create = (fields, file) => {
     const req = request(app).post('/api/reports').set('Authorization', bearer(alice));
     for (const [k, v] of Object.entries(fields)) req.field(k, String(v));
-    if (file) req.attach('image', file, { filename: 'p.jpg', contentType: 'image/jpeg' });
+    if (file) req.attach('images', file, { filename: 'p.jpg', contentType: 'image/jpeg' });
     return req;
   };
 
@@ -139,7 +139,7 @@ describe('embedding lifecycle', () => {
     const edit = (fields, file) => {
       const req = request(app).patch(`/api/reports/${id}`).set('Authorization', bearer(alice));
       for (const [k, v] of Object.entries(fields)) req.field(k, String(v));
-      if (file) req.attach('image', file, { filename: 'p.jpg', contentType: 'image/jpeg' });
+      if (file) req.attach('images', file, { filename: 'p.jpg', contentType: 'image/jpeg' });
       return req;
     };
 
@@ -157,11 +157,17 @@ describe('embedding lifecycle', () => {
     await app.locals.idle();
     expect(ai.embedCalls).toHaveLength(2);
 
-    await edit({}, jpeg());
+    await edit({}, jpeg()); // an extra photo: only the first one is analysed, so nothing to redo
+    await app.locals.idle();
+    expect(ai.embedCalls).toHaveLength(2);
+
+    const [first, second] = (await Report.findById(id)).images;
+    await edit({ removeImages: JSON.stringify([first.url]) }); // the second photo becomes the first
     await app.locals.idle();
     expect(ai.embedCalls).toHaveLength(3);
+    expect(ai.embedCalls[2].imageUrl).toBe(second.url);
 
-    await edit({ removeImage: 'true' });
+    await edit({ removeImages: JSON.stringify([second.url]) });
     await app.locals.idle();
     const stored = await withVectors(id);
     expect(stored.embedState).toBe('done');
@@ -258,6 +264,7 @@ describe('what is sent to the AI service and what comes back', () => {
       category: 'phone',
       description: 'Phone found near the desk',
       imageUrl: 'https://img.test/x.jpg',
+      imageUrls: ['https://img.test/x.jpg'],
       occurredAt: other.occurredAt.toISOString(),
       areaName: 'Library',
       zoneName: 'Reading Hall',

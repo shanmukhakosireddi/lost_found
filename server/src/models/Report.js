@@ -21,6 +21,13 @@ const reportSchema = new Schema(
     venueId: { type: Schema.Types.ObjectId, required: true },
     category: { type: String, enum: CATEGORY_IDS, required: true },
     description: { type: String, trim: true, maxlength: 1000 },
+    // Up to 4 photos; the first is the one matching analyses.
+    images: {
+      type: [new Schema({ url: { type: String, required: true }, publicId: { type: String, required: true } }, { _id: false })],
+      default: undefined,
+      validate: { validator: (v) => !v || v.length <= 4, message: 'A report can have at most 4 photos' },
+    },
+    // Legacy single photo from before multi-photo support. Read-only: new writes use `images`.
     image: {
       type: new Schema({ url: { type: String, required: true }, publicId: { type: String, required: true } }, { _id: false }),
       default: undefined,

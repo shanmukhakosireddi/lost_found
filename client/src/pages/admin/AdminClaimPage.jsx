@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import PhotoGallery from '../../components/PhotoGallery.jsx';
 import { useApiData } from '../../hooks/useApiData.js';
 import { CLAIM_STATUS_LABELS } from '../../lib/claimText.js';
 import { categoryLabel, formatWhen } from '../../lib/reportText.js';
@@ -62,7 +63,7 @@ function Detail({ claim, categories, onSaved }) {
         <section aria-label="Found item" className="mt-8">
           <h2 className="text-xs uppercase tracking-[0.2em] text-neutral-500">The found item</h2>
           <div className="mt-3 flex gap-4 rounded-lg border border-neutral-200 p-4">
-            {found.imageUrl && <img src={found.imageUrl} alt="The found item" className="h-24 w-24 rounded object-cover" />}
+            <PhotoGallery urls={found.imageUrls} alt="The found item" mainClassName="h-24 w-24 rounded object-cover" className="shrink-0" />
             <div className="text-sm text-neutral-700">
               <p className="text-neutral-900">{found.description || 'No description'}</p>
               <p className="mt-1 text-neutral-500">

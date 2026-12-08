@@ -50,6 +50,7 @@ export const sampleReport = {
   category: 'phone',
   description: 'Black phone with a cracked corner',
   imageUrl: null,
+  imageUrls: [],
   occurredAt: '2026-03-01T10:30:00.000Z',
   status: 'active',
   venue: { id: 'v1', name: 'Demo Campus' },

@@ -21,6 +21,7 @@ const candidate = (over = {}) => ({
   category: 'phone',
   description: 'Black smartphone, cracked screen',
   imageUrl: 'https://img.test/f1.jpg',
+  imageUrls: ['https://img.test/f1.jpg'],
   occurredAt: '2026-03-02T09:00:00.000Z',
   areaName: 'Library',
   zoneName: 'Ground Floor',
@@ -98,7 +99,7 @@ describe('matches page', () => {
       release = resolve;
     });
     const body = {
-      matches: [match(), match({ score: 41, label: 'weak', reasons: ['The photos do not look alike'], report: { id: 'f2', description: 'White Samsung', imageUrl: null, zoneName: null } })],
+      matches: [match(), match({ score: 41, label: 'weak', reasons: ['The photos do not look alike'], report: { id: 'f2', description: 'White Samsung', imageUrl: null, imageUrls: [], zoneName: null } })],
       meta: meta(),
     };
     routeFetch({ ...base, 'GET /api/reports/r1/matches': () => gate.then(() => jsonResponse(200, body)) });

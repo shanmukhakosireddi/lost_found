@@ -99,7 +99,7 @@ describe('new report page', () => {
       kind: 'lost', category: 'phone', description: 'Black phone with a cracked corner', areaId: 'a1', zoneId: 'z1', landmark: 'by the window',
     });
     expect(new Date(form.get('occurredAt')).toString()).not.toBe('Invalid Date');
-    expect(form.has('image')).toBe(false);
+    expect(form.has('images')).toBe(false);
     expect(form.has('privateDetails')).toBe(false);
     const post = fetchMock.mock.calls.find(([, o]) => o?.method === 'POST');
     expect(post[1].headers.Authorization).toBe('Bearer saved-token');
@@ -115,7 +115,7 @@ describe('new report page', () => {
     renderApp('/reports/new?kind=found');
     await userEvent.selectOptions(await screen.findByLabelText('Category'), 'keys');
     await userEvent.upload(screen.getByLabelText('Photo file'), new File(['raw'], 'IMG_0001.heic', { type: 'image/heic' }));
-    expect(await screen.findByAltText('Selected item')).toBeInTheDocument();
+    expect(await screen.findByAltText('Photo 1')).toBeInTheDocument();
     expect(prepareImage).toHaveBeenCalledTimes(1);
     await userEvent.type(screen.getByLabelText('Private details'), 'Blue keyring with a bottle opener');
     await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
@@ -124,16 +124,41 @@ describe('new report page', () => {
     const form = bodyOf(fetchMock, 'POST', '/api/reports');
     expect(form.get('kind')).toBe('found');
     expect(form.get('privateDetails')).toBe('Blue keyring with a bottle opener');
-    expect(form.get('image').name).toBe('photo.jpg'); // the resized copy, not the original
+    expect(form.getAll('images')[0].name).toBe('photo.jpg'); // the resized copy, not the original
+  });
+
+  it('uploads several photos in one request, up to 4', async () => {
+    const fetchMock = routeFetch({
+      ...base,
+      'POST /api/reports': jsonResponse(201, { report: sampleReport }),
+      'GET /api/reports/r1': jsonResponse(200, { report: sampleReport }),
+    });
+    renderApp('/reports/new');
+    await userEvent.selectOptions(await screen.findByLabelText('Category'), 'phone');
+    const files = [1, 2, 3].map((n) => new File(['raw'], `${n}.jpg`, { type: 'image/jpeg' }));
+    await userEvent.upload(screen.getByLabelText('Photo file'), files);
+    expect(await screen.findByAltText('Photo 3')).toBeInTheDocument();
+    expect(prepareImage).toHaveBeenCalledTimes(3);
+
+    // Two more were chosen but only one slot is left.
+    await userEvent.upload(screen.getByLabelText('Photo file'), [files[0], files[1]]);
+    expect(await screen.findByAltText('Photo 4')).toBeInTheDocument();
+    expect(screen.queryByAltText('Photo 5')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('up to 4 photos');
+    expect(screen.queryByLabelText('Photo file')).not.toBeInTheDocument(); // no more room
+
+    await userEvent.click(screen.getByRole('button', { name: /submit report/i }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, o]) => o?.method === 'POST')).toBe(true));
+    expect(bodyOf(fetchMock, 'POST', '/api/reports').getAll('images')).toHaveLength(4);
   });
 
   it('can remove the chosen photo again', async () => {
     routeFetch(base);
     renderApp('/reports/new');
     await userEvent.upload(await screen.findByLabelText('Photo file'), new File(['raw'], 'a.jpg', { type: 'image/jpeg' }));
-    expect(await screen.findByAltText('Selected item')).toBeInTheDocument();
+    expect(await screen.findByAltText('Photo 1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /remove photo/i }));
-    expect(screen.queryByAltText('Selected item')).not.toBeInTheDocument();
+    expect(screen.queryByAltText('Photo 1')).not.toBeInTheDocument();
   });
 
   it('tells the user when a photo cannot be read', async () => {
@@ -142,7 +167,7 @@ describe('new report page', () => {
     renderApp('/reports/new');
     await userEvent.upload(await screen.findByLabelText('Photo file'), new File(['raw'], 'a.heic', { type: 'image/heic' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be read/i);
-    expect(screen.queryByAltText('Selected item')).not.toBeInTheDocument();
+    expect(screen.queryByAltText('Photo 1')).not.toBeInTheDocument();
   });
 
   it('shows server validation errors on the matching field and keeps the form usable', async () => {
@@ -310,15 +335,29 @@ describe('report detail page', () => {
     expect(screen.getByLabelText('Area')).toHaveValue('gone');
   });
 
+  it('removes one of several photos and keeps the rest while editing', async () => {
+    const urls = ['https://img.test/a.jpg', 'https://img.test/b.jpg'];
+    const report = { ...sampleReport, imageUrl: urls[0], imageUrls: urls };
+    const fetchMock = withReport(report, { 'PATCH /api/reports/r1': jsonResponse(200, { report: { ...report, imageUrls: [urls[1]] } }) });
+    renderApp('/reports/r1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove photo 1' }));
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /save changes/i })).not.toBeInTheDocument());
+    const form = bodyOf(fetchMock, 'PATCH', '/api/reports/r1');
+    expect(JSON.parse(form.get('removeImages'))).toEqual([urls[0]]);
+    expect(form.has('images')).toBe(false);
+  });
+
   it('removes the photo on request', async () => {
-    const report = { ...sampleReport, imageUrl: 'https://img.test/a.jpg' };
-    const fetchMock = withReport(report, { 'PATCH /api/reports/r1': jsonResponse(200, { report: { ...report, imageUrl: null } }) });
+    const report = { ...sampleReport, imageUrl: 'https://img.test/a.jpg', imageUrls: ['https://img.test/a.jpg'] };
+    const fetchMock = withReport(report, { 'PATCH /api/reports/r1': jsonResponse(200, { report: { ...report, imageUrl: null, imageUrls: [] } }) });
     renderApp('/reports/r1');
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     await userEvent.click(await screen.findByRole('button', { name: /remove photo/i }));
     await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /save changes/i })).not.toBeInTheDocument());
-    expect(bodyOf(fetchMock, 'PATCH', '/api/reports/r1').get('removeImage')).toBe('true');
+    expect(JSON.parse(bodyOf(fetchMock, 'PATCH', '/api/reports/r1').get('removeImages'))).toEqual(['https://img.test/a.jpg']);
   });
 
   it('stays in edit mode and shows the error when saving fails', async () => {

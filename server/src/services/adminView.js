@@ -4,6 +4,7 @@ const Report = require('../models/Report');
 const User = require('../models/User');
 const Venue = require('../models/Venue');
 const { candidateView } = require('./matchView');
+const { imageFields } = require('../utils/reportImages');
 
 // What a venue admin may see. Deliberately never included: email addresses, password hashes, the other
 // venues' data. Private item details appear ONLY in the claim review (buildClaimDetail).
@@ -23,7 +24,7 @@ function reportRow(report, venue, ownerName, openFlags = 0) {
     kind: report.kind,
     category: report.category,
     description: report.description || '',
-    imageUrl: report.image?.url || null,
+    ...imageFields(report),
     status: report.status,
     removedByAdmin: report.removedByAdmin === true,
     occurredAt: report.occurredAt.toISOString(),

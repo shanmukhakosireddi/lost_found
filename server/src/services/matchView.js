@@ -1,6 +1,8 @@
 // Turns the AI service's scores into what the report's owner may see about ANOTHER user's report.
 // Deliberately absent: coordinates, landmark, privateDetails, the other user's identity, vectors.
 
+const { imageFields } = require('../utils/reportImages');
+
 const LOCATION_TEXT = {
   same_zone: 'Reported in the same spot',
   same_area: 'Reported in the same area',
@@ -39,7 +41,7 @@ function candidateView(report, venue) {
     kind: report.kind,
     category: report.category,
     description: report.description || '',
-    imageUrl: report.image?.url || null,
+    ...imageFields(report),
     occurredAt: report.occurredAt.toISOString(),
     areaName: area ? area.name : null,
     zoneName: zone ? zone.name : null,

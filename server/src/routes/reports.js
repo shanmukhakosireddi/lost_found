@@ -6,7 +6,8 @@ const Venue = require('../models/Venue');
 const { CATEGORIES } = require('../constants/categories');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
-const { singleImage } = require('../middleware/upload');
+const { uploadImages: parseImages } = require('../middleware/upload');
+const { MAX_IMAGES, imagesOf, imageFields } = require('../utils/reportImages');
 const { createReportSchema, patchReportSchema, listQuerySchema } = require('../validators/report');
 const { detectImageType } = require('../utils/imageType');
 const { HttpError } = require('../utils/httpError');
@@ -41,7 +42,7 @@ function ownerView(report, venues, { includePrivate = false } = {}) {
     kind: report.kind,
     category: report.category,
     description: report.description || '',
-    imageUrl: report.image?.url || null,
+    ...imageFields(report),
     occurredAt: report.occurredAt.toISOString(),
     status: report.status,
     removedByAdmin: report.removedByAdmin === true,
@@ -138,14 +139,15 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
     }
   };
 
-  async function uploadImage(file, venueId) {
-    try {
-      return await imageStorage.upload(file.buffer, { folder: `lost-found/${venueId}` });
-    } catch (err) {
-      if (err instanceof HttpError) throw err;
-      console.error('Image upload failed:', err.message);
-      throw new HttpError(502, 'Image upload failed. Please try again.');
-    }
+  // Uploads all files. If one fails, the ones already uploaded are deleted so nothing is orphaned.
+  async function uploadImages(files, venueId) {
+    const results = await Promise.allSettled(files.map((f) => imageStorage.upload(f.buffer, { folder: `lost-found/${venueId}` })));
+    const failed = results.find((r) => r.status === 'rejected');
+    if (!failed) return results.map((r) => r.value);
+    await Promise.all(results.filter((r) => r.status === 'fulfilled').map((r) => safeDestroy(r.value.publicId)));
+    if (failed.reason instanceof HttpError) throw failed.reason;
+    console.error('Image upload failed:', failed.reason?.message);
+    throw new HttpError(502, 'Image upload failed. Please try again.');
   }
 
   router.get('/categories', authenticate, (req, res) => {
@@ -175,7 +177,7 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
     });
   });
 
-  router.post('/', ...userOnly, blockIfRestricted, createLimiter, singleImage, validateBody(createReportSchema), async (req, res) => {
+  router.post('/', ...userOnly, blockIfRestricted, createLimiter, parseImages, validateBody(createReportSchema), async (req, res) => {
     const body = req.body;
     if (!req.user.venueId) throw new HttpError(409, 'Join a venue before filing a report');
 
@@ -187,16 +189,16 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
 
     assertLocationInVenue(venue, body.areaId, body.zoneId);
     assertHasSomethingToMatch({
-      hasImage: Boolean(req.file),
+      hasImage: req.files.length > 0,
       description: body.description,
       areaId: body.areaId,
       hasCoordinates: body.lat !== undefined,
       landmark: body.landmark,
     });
-    if (req.file) assertValidImage(req.file);
+    req.files.forEach(assertValidImage);
 
     // Everything is validated before the upload, so a rejected request never creates an image.
-    const image = req.file ? await uploadImage(req.file, venue.id) : undefined;
+    const images = req.files.length ? await uploadImages(req.files, venue.id) : undefined;
     try {
       const report = await Report.create({
         kind: body.kind,
@@ -204,7 +206,7 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
         venueId: venue._id, // the venue the user joined, never from the request body
         category: body.category,
         description: body.description,
-        image,
+        images,
         occurredAt: body.occurredAt ?? new Date(),
         location: {
           areaId: body.areaId,
@@ -217,21 +219,21 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
       embedInBackground(report);
       await respondWith(res, 201, report, { includePrivate: true });
     } catch (err) {
-      if (image) await safeDestroy(image.publicId);
+      if (images) await Promise.all(images.map((i) => safeDestroy(i.publicId)));
       throw err;
     }
   });
 
-  router.get('/:id', ...userOnly, idParam, async (req, res) => {
+  router.get('/:id',...userOnly, idParam, async (req, res) => {
     const report = await loadOwnReport(req, { withPrivate: true });
     await respondWith(res, 200, report, { includePrivate: true });
   });
 
-  router.patch('/:id', ...userOnly, idParam, singleImage, validateBody(patchReportSchema), async (req, res) => {
+  router.patch('/:id', ...userOnly, idParam, parseImages, validateBody(patchReportSchema), async (req, res) => {
     const body = req.body;
     const report = await loadOwnReport(req, { withPrivate: true });
     if (report.status !== 'active') throw new HttpError(409, 'Only active reports can be edited');
-    if (Object.keys(body).length === 0 && !req.file) throw new HttpError(400, 'Nothing to change');
+    if (Object.keys(body).length === 0 && req.files.length === 0) throw new HttpError(400, 'Nothing to change');
 
     if ('category' in body) report.category = body.category;
     if ('description' in body) report.description = body.description || undefined;
@@ -261,19 +263,28 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
       report.set('location.coordinates', body.lat === '' ? undefined : { lat: body.lat, lng: body.lng });
     }
 
-    const replacing = Boolean(req.file);
-    const removing = !replacing && body.removeImage === true;
+    // Photos: remove the listed ones (by URL, the only identifier the API exposes), keep the rest in order,
+    // append the new uploads.
+    const current = imagesOf(report);
+    const removeUrls = body.removeImages ?? [];
+    if (removeUrls.some((url) => !current.some((i) => i.url === url))) throw fieldError('removeImages', 'Unknown photo');
+    const removed = current.filter((i) => removeUrls.includes(i.url));
+    const kept = current.filter((i) => !removeUrls.includes(i.url));
+    const newFiles = req.files;
+    if (kept.length + newFiles.length > MAX_IMAGES) throw fieldError('images', `A report can have at most ${MAX_IMAGES} photos`);
+    const imagesChanged = newFiles.length > 0 || removed.length > 0;
     assertHasSomethingToMatch({
-      hasImage: replacing || (Boolean(report.image) && !removing),
+      hasImage: kept.length + newFiles.length > 0,
       description: report.description,
       areaId,
       hasCoordinates: Boolean(report.location?.coordinates),
       landmark: report.location?.landmark,
     });
-    if (replacing) assertValidImage(req.file);
+    newFiles.forEach(assertValidImage);
 
-    // Anything the vectors were computed from changed: drop them and compute again.
-    const contentChanged = replacing || removing || report.isModified('description');
+    // Only the first photo is analysed, so the vectors are stale only if that one changed (or the description did).
+    const primaryChanged = kept.length === 0 ? newFiles.length > 0 || current.length > 0 : kept[0].publicId !== current[0]?.publicId;
+    const contentChanged = (imagesChanged && primaryChanged) || report.isModified('description');
     if (contentChanged) {
       report.contentRev += 1;
       report.embedState = 'pending';
@@ -281,22 +292,21 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
       report.set('textEmbedding', undefined);
     }
 
-    const oldPublicId = report.image?.publicId;
-    let newImage;
-    if (replacing) {
-      newImage = await uploadImage(req.file, report.venueId);
-      report.image = newImage;
-    } else if (removing) {
-      report.image = undefined;
+    let uploaded = [];
+    if (imagesChanged) {
+      uploaded = newFiles.length ? await uploadImages(newFiles, report.venueId) : [];
+      const all = [...kept, ...uploaded];
+      report.images = all.length ? all : undefined;
+      report.image = undefined; // a legacy single photo is carried over into `images`
     }
 
     try {
       await report.save();
     } catch (err) {
-      if (newImage) await safeDestroy(newImage.publicId);
+      await Promise.all(uploaded.map((i) => safeDestroy(i.publicId)));
       throw err;
     }
-    if ((replacing || removing) && oldPublicId) await safeDestroy(oldPublicId);
+    await Promise.all(removed.map((i) => safeDestroy(i.publicId)));
     if (contentChanged) embedInBackground(report);
     await respondWith(res, 200, report, { includePrivate: true });
   });
