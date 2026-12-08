@@ -6,3 +6,6 @@ process.env.CLOUDINARY_CLOUD_NAME = '';
 process.env.CLOUDINARY_API_KEY = '';
 process.env.CLOUDINARY_API_SECRET = '';
 process.env.REPORT_RATE_LIMIT_MAX = '1000';
+process.env.MATCH_RATE_LIMIT_MAX = '1000';
+// Tests use a fake AI service client and must never call a real one.
+process.env.INTERNAL_TOKEN = '';

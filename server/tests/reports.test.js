@@ -8,6 +8,7 @@ const Report = require('../src/models/Report');
 const { signToken } = require('../src/middleware/auth');
 const { connectTestDb, clearDb, disconnectTestDb } = require('./helpers/db');
 const { jpeg, png, webp, text, svg, createFakeStorage } = require('./helpers/images');
+const { createFakeAi } = require('./helpers/ai');
 
 const bearer = (user) => `Bearer ${signToken(user)}`;
 const oid = () => new mongoose.Types.ObjectId().toString();
@@ -34,7 +35,7 @@ afterAll(disconnectTestDb);
 beforeEach(async () => {
   await clearDb();
   storage = createFakeStorage();
-  app = createApp({ imageStorage: storage });
+  app = createApp({ imageStorage: storage, aiClient: createFakeAi() });
   venueA = await Venue.create({
     name: 'Campus A',
     type: 'college',

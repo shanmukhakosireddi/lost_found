@@ -149,6 +149,9 @@ function ReportDetail({ id }) {
 
               {report.status === 'active' && (
                 <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <Link to={`/reports/${id}/matches`} className="rounded-full bg-neutral-900 px-5 py-2 text-sm text-white">
+                    See possible matches
+                  </Link>
                   <button type="button" onClick={() => setEditing(true)} className="rounded-full border border-neutral-900 px-5 py-2 text-sm">
                     Edit
                   </button>

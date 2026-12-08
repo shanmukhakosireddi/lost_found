@@ -35,6 +35,13 @@ const reportSchema = new Schema(
     },
     // Found reports only. Never returned unless a query explicitly selects it ("+privateDetails").
     privateDetails: { type: String, trim: true, maxlength: 1000, select: false },
+    // Phase 4: cached embeddings. Never returned by any endpoint (select: false, and the owner
+    // view lists its fields explicitly). `contentRev` goes up whenever the photo, description or
+    // category changes, so stale vectors are never stored over a newer edit.
+    contentRev: { type: Number, default: 0 },
+    embedState: { type: String, enum: ['pending', 'done', 'failed'], default: 'pending' },
+    imageEmbedding: { type: [Number], select: false, default: undefined },
+    textEmbedding: { type: [Number], select: false, default: undefined },
   },
   { timestamps: true },
 );

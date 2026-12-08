@@ -9,9 +9,14 @@ const { singleImage } = require('../middleware/upload');
 const { createReportSchema, patchReportSchema, listQuerySchema } = require('../validators/report');
 const { detectImageType } = require('../utils/imageType');
 const { HttpError } = require('../utils/httpError');
+const { embedReport } = require('../services/embedding');
+const { matchView } = require('../services/matchView');
 
 const PAGE_SIZE = 20;
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
+const MAX_CANDIDATES = 100; // most recent same-category reports from the opposite side
+const MAX_BACKGROUND_EMBEDS = 20; // per matches request, for candidates not analysed yet
+const WITH_VECTORS = '+imageEmbedding +textEmbedding';
 
 const fieldError = (path, message) => new HttpError(400, 'Validation failed', [{ path, message }]);
 
@@ -89,16 +94,25 @@ function idParam(req, res, next) {
 }
 
 // Reports of other users are indistinguishable from reports that do not exist.
-async function loadOwnReport(req, { withPrivate = false } = {}) {
+async function loadOwnReport(req, { withPrivate = false, withVectors = false } = {}) {
   const query = Report.findOne({ _id: req.params.id, userId: req.user._id });
   if (withPrivate) query.select('+privateDetails');
+  if (withVectors) query.select('+imageEmbedding +textEmbedding');
   const report = await query;
   if (!report) throw new HttpError(404, 'Report not found');
   return report;
 }
 
-function createReportRoutes({ imageStorage, createLimiter }) {
+function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimiter }) {
   const router = express.Router();
+  // Embedding runs after the response, so a slow AI service never blocks submitting a report.
+  // `router.idle()` lets tests wait for it.
+  const inFlight = new Set();
+  const embedInBackground = (report) => {
+    const job = embedReport(report, aiClient).finally(() => inFlight.delete(job));
+    inFlight.add(job);
+  };
+  router.idle = () => Promise.allSettled([...inFlight]);
   const userOnly = [authenticate, requireRole('user')];
 
   const safeDestroy = async (publicId) => {
@@ -185,6 +199,7 @@ function createReportRoutes({ imageStorage, createLimiter }) {
         },
         privateDetails: body.kind === 'found' ? body.privateDetails : undefined,
       });
+      embedInBackground(report);
       await respondWith(res, 201, report, { includePrivate: true });
     } catch (err) {
       if (image) await safeDestroy(image.publicId);
@@ -242,6 +257,15 @@ function createReportRoutes({ imageStorage, createLimiter }) {
     });
     if (replacing) assertValidImage(req.file);
 
+    // Anything the vectors were computed from changed: drop them and compute again.
+    const contentChanged = replacing || removing || report.isModified('description');
+    if (contentChanged) {
+      report.contentRev += 1;
+      report.embedState = 'pending';
+      report.set('imageEmbedding', undefined);
+      report.set('textEmbedding', undefined);
+    }
+
     const oldPublicId = report.image?.publicId;
     let newImage;
     if (replacing) {
@@ -258,7 +282,69 @@ function createReportRoutes({ imageStorage, createLimiter }) {
       throw err;
     }
     if ((replacing || removing) && oldPublicId) await safeDestroy(oldPublicId);
+    if (contentChanged) embedInBackground(report);
     await respondWith(res, 200, report, { includePrivate: true });
+  });
+
+  // Ranked possible matches for one of the caller's own active reports.
+  router.get('/:id/matches', ...userOnly, idParam, matchLimiter, async (req, res) => {
+    let report = await loadOwnReport(req, { withVectors: true });
+    if (report.status !== 'active') throw new HttpError(409, 'Matches are only available for active reports');
+
+    // Vectors are normally ready by now. If not (still running, or the AI service was down), try once more.
+    if (report.embedState !== 'done') {
+      await embedReport(report, aiClient);
+      report = await loadOwnReport(req, { withVectors: true });
+    }
+
+    const venue = await Venue.findById(report.venueId);
+    if (!venue) throw new HttpError(409, 'The venue of this report no longer exists');
+
+    const candidates = await Report.find({
+      venueId: report.venueId, // same venue only
+      kind: report.kind === 'lost' ? 'found' : 'lost',
+      status: 'active',
+      category: report.category,
+      userId: { $ne: req.user._id }, // never your own reports
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(MAX_CANDIDATES)
+      .select(WITH_VECTORS);
+
+    // Candidates that have no vectors yet are still scored (location and time); analyse them for next time.
+    const unanalysed = candidates.filter((c) => c.embedState !== 'done');
+    unanalysed.slice(0, MAX_BACKGROUND_EMBEDS).forEach(embedInBackground);
+
+    const toAi = (r) => ({
+      id: r._id.toString(),
+      kind: r.kind,
+      occurred_at: r.occurredAt.toISOString(),
+      location: {
+        area_id: r.location?.areaId?.toString() ?? null,
+        zone_id: r.location?.zoneId?.toString() ?? null,
+        coordinates: r.location?.coordinates ? { lat: r.location.coordinates.lat, lng: r.location.coordinates.lng } : null,
+      },
+      image_embedding: r.imageEmbedding?.length ? Array.from(r.imageEmbedding) : null,
+      text_embedding: r.textEmbedding?.length ? Array.from(r.textEmbedding) : null,
+    });
+    const nearbyAreas = Object.fromEntries(
+      venue.areas.filter((a) => !a.archived).map((a) => [a._id.toString(), a.nearbyAreaIds.map(String)]),
+    );
+
+    const result = candidates.length
+      ? await aiClient.match({ query: toAi(report), candidates: candidates.map(toAi), nearby_areas: nearbyAreas })
+      : { matches: [], calibration: {} };
+
+    const byId = new Map(candidates.map((c) => [c._id.toString(), c]));
+    res.json({
+      matches: result.matches.filter((m) => byId.has(m.id)).map((m) => matchView(m, byId.get(m.id), venue)),
+      meta: {
+        considered: candidates.length,
+        stillAnalysing: unanalysed.length,
+        yourReportAnalysed: report.embedState === 'done',
+        calibration: result.calibration,
+      },
+    });
   });
 
   // "Delete" withdraws the report. Claims (Phase 5) will need the history, so nothing is erased.

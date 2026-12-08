@@ -4,6 +4,7 @@ import RequireAuth from './auth/RequireAuth.jsx';
 import RequireVenue from './auth/RequireVenue.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import MatchesPage from './pages/MatchesPage.jsx';
 import MyReportsPage from './pages/MyReportsPage.jsx';
 import NewReportPage from './pages/NewReportPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
@@ -29,6 +30,7 @@ export default function App() {
           ['/reports', <MyReportsPage />],
           ['/reports/new', <NewReportPage />],
           ['/reports/:id', <ReportDetailPage />],
+          ['/reports/:id/matches', <MatchesPage />],
         ].map(([path, page]) => (
           <Route
             key={path}
