@@ -1,4 +1,6 @@
-import { Link, Navigate, useParams } from 'react-router';
+import { useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { apiRequest } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useApiData } from '../hooks/useApiData.js';
 import { categoryLabel, formatWhen } from '../lib/reportText.js';
@@ -17,14 +19,29 @@ export default function MatchesPage() {
 }
 
 function Matches({ id }) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const navigate = useNavigate();
   const { data, error, loading, reload } = useApiData(`/api/reports/${id}/matches`);
   const categories = useApiData('/api/reports/categories');
+  const [claiming, setClaiming] = useState(null); // id of the found report being claimed
+  const [claimError, setClaimError] = useState('');
 
   if (user.role === 'admin') return <Navigate to="/" replace />;
 
   const matches = data?.matches ?? [];
   const meta = data?.meta;
+
+  async function claim(foundReportId) {
+    setClaimError('');
+    setClaiming(foundReportId);
+    try {
+      const result = await apiRequest('/api/claims', { method: 'POST', body: { foundReportId, lostReportId: id }, token });
+      navigate(`/claims/${result.claim.id}`);
+    } catch (err) {
+      setClaimError(err.message);
+      setClaiming(null);
+    }
+  }
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-12">
@@ -76,6 +93,15 @@ function Matches({ id }) {
             </p>
           )}
 
+          {claimError && (
+            <p role="alert" className="mt-6 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+              {claimError}{' '}
+              <Link to="/claims" className="underline">
+                See your claims
+              </Link>
+            </p>
+          )}
+
           {matches.length === 0 ? (
             <div className="mt-10 rounded-lg border border-neutral-200 p-6">
               <p className="text-neutral-900">No likely matches yet.</p>
@@ -89,7 +115,7 @@ function Matches({ id }) {
           ) : (
             <ol className="mt-8 space-y-6">
               {matches.map((m) => (
-                <MatchCard key={m.report.id} match={m} categories={categories.data?.categories} />
+                <MatchCard key={m.report.id} match={m} categories={categories.data?.categories} canClaim={meta.kind === 'lost'} claiming={claiming === m.report.id} busy={claiming !== null} onClaim={claim} />
               ))}
             </ol>
           )}
@@ -99,7 +125,7 @@ function Matches({ id }) {
   );
 }
 
-function MatchCard({ match, categories }) {
+function MatchCard({ match, categories, canClaim, claiming, busy, onClaim }) {
   const { report } = match;
   const where = [report.areaName, report.zoneName].filter(Boolean).join(', ') || 'Location not given';
   return (
@@ -126,6 +152,17 @@ function MatchCard({ match, categories }) {
               <li key={r}>{r}</li>
             ))}
           </ul>
+
+          {canClaim && (
+            <button
+              type="button"
+              onClick={() => onClaim(report.id)}
+              disabled={busy}
+              className="mt-5 rounded-full bg-neutral-900 px-5 py-2 text-sm text-white disabled:opacity-60"
+            >
+              {claiming ? 'Starting claim…' : 'This is mine — claim it'}
+            </button>
+          )}
 
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer text-neutral-600 underline">How this was scored</summary>

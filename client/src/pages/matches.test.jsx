@@ -35,7 +35,7 @@ const match = (over = {}) => ({
   ...over,
   ...(over.report ? { report: candidate(over.report) } : {}),
 });
-const meta = (over = {}) => ({ considered: 2, stillAnalysing: 0, yourReportAnalysed: true, calibration: {}, ...over });
+const meta = (over = {}) => ({ kind: 'lost', considered: 2, stillAnalysing: 0, yourReportAnalysed: true, calibration: {}, ...over });
 const withMatches = (body, status = 200) => routeFetch({ ...base, 'GET /api/reports/r1/matches': jsonResponse(status, body) });
 
 beforeEach(() => localStorage.setItem('lf_token', 'saved-token'));
@@ -97,8 +97,8 @@ describe('matches page', () => {
     expect(screen.getByText(/weight 40%/)).toBeInTheDocument();
   });
 
-  it('never shows claim buttons, private details or coordinates', async () => {
-    withMatches({ matches: [match()], meta: meta() });
+  it('shows no private details or coordinates, and no claim button when matching a found report', async () => {
+    withMatches({ matches: [match()], meta: meta({ kind: 'found' }) });
     renderApp('/reports/r1/matches');
     await screen.findByText('Strong match');
     expect(screen.queryByRole('button', { name: /claim/i })).not.toBeInTheDocument();

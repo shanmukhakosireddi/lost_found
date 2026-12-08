@@ -7,9 +7,24 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 
 from .config import Settings, get_settings
 from .embeddings import Embedder, EmbeddingError
-from .schemas import EmbedRequest, EmbedResponse, MatchOut, MatchRequest, MatchResponse, SignalOut
+from .schemas import (
+    EmbedRequest,
+    EmbedResponse,
+    EvaluateRequest,
+    EvaluateResponse,
+    FactOut,
+    MatchOut,
+    MatchRequest,
+    MatchResponse,
+    SignalOut,
+    VerifyStartRequest,
+    VerifyStartResponse,
+)
 from .scoring.matcher import rank
 from .scoring.params import ScoringParams, load_params
+from .verification import service as verification
+from .verification.llm import OpenRouterLLM, VerificationError
+from .verification.questions import predefined_questions
 
 
 @asynccontextmanager
@@ -39,6 +54,10 @@ def get_params() -> ScoringParams:
 
 def get_embedder(settings: Annotated[Settings, Depends(get_settings)]) -> Embedder:
     return Embedder(settings, app.state.http)
+
+
+def get_llm(settings: Annotated[Settings, Depends(get_settings)]) -> OpenRouterLLM:
+    return OpenRouterLLM(settings, app.state.http)
 
 
 @app.get("/health")
@@ -103,4 +122,33 @@ def match(
     return MatchResponse(
         matches=matches,
         calibration={"image": params.image_curve.source, "text": params.text_curve.source},
+    )
+
+@app.post("/verify/start", response_model=VerifyStartResponse, dependencies=[Depends(require_internal_token)])
+def verify_start(body: VerifyStartRequest) -> VerifyStartResponse:
+    # Round 1 is a fixed question set: no model involved.
+    return VerifyStartResponse(questions=predefined_questions(body.category))
+
+
+@app.post("/verify/evaluate", response_model=EvaluateResponse, dependencies=[Depends(require_internal_token)])
+async def verify_evaluate(
+    body: EvaluateRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    llm: Annotated[OpenRouterLLM, Depends(get_llm)],
+) -> EvaluateResponse:
+    for r in body.rounds:
+        if any(len(a) > settings.max_answer_chars for a in r.answers):
+            raise HTTPException(status_code=400, detail="An answer is too long")
+    rounds = [(r.questions, r.answers) for r in body.rounds]
+    try:
+        result = await verification.evaluate(llm, body.category, body.private_details, rounds, body.rounds_left)
+    except VerificationError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    return EvaluateResponse(
+        outcome=result.outcome,
+        reason=result.reason,
+        facts=[FactOut(**f) for f in result.facts],
+        next_questions=result.next_questions,
+        model=settings.verify_model,
+        prompt_version=result.prompt_version,
     )

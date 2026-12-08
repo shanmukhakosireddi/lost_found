@@ -6,6 +6,7 @@ const config = require('./config');
 const authRoutes = require('./routes/auth');
 const venueRoutes = require('./routes/venues');
 const { createReportRoutes } = require('./routes/reports');
+const { createClaimRoutes } = require('./routes/claims');
 const { createImageStorage } = require('./services/imageStorage');
 const { createAiClient } = require('./services/aiClient');
 const { HttpError } = require('./utils/httpError');
@@ -14,6 +15,7 @@ function createApp({
   authRateLimitMax = config.authRateLimitMax,
   reportRateLimitMax = config.reportRateLimitMax,
   matchRateLimitMax = config.matchRateLimitMax,
+  claimRateLimitMax = config.claimRateLimitMax,
   imageStorage = createImageStorage(config.cloudinary),
   aiClient = createAiClient({ baseUrl: config.aiServiceUrl, token: config.aiInternalToken }),
 } = {}) {
@@ -57,6 +59,15 @@ function createApp({
   const reportRoutes = createReportRoutes({ imageStorage, aiClient, createLimiter: reportCreateLimiter, matchLimiter });
   app.locals.idle = reportRoutes.idle; // tests wait on this for background embedding
   app.use('/api/reports', reportRoutes);
+
+  const claimLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: claimRateLimitMax,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Too many claim requests, please try again later' },
+  });
+  app.use('/api/claims', createClaimRoutes({ aiClient, createLimiter: claimLimiter }));
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Not found' });

@@ -8,7 +8,10 @@ const { connectTestDb, clearDb, disconnectTestDb } = require('./helpers/db');
 const app = createApp();
 const valid = { name: 'Asha', email: 'asha@example.com', password: 'correct-horse' };
 
-beforeAll(connectTestDb);
+beforeAll(async () => {
+  await connectTestDb();
+  await User.init(); // the unique email index must exist before the duplicate-email test runs
+});
 afterAll(disconnectTestDb);
 beforeEach(clearDb);
 

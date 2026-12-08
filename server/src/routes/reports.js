@@ -11,6 +11,7 @@ const { detectImageType } = require('../utils/imageType');
 const { HttpError } = require('../utils/httpError');
 const { embedReport } = require('../services/embedding');
 const { matchView } = require('../services/matchView');
+const Claim = require('../models/Claim');
 
 const PAGE_SIZE = 20;
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
@@ -286,6 +287,16 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
     await respondWith(res, 200, report, { includePrivate: true });
   });
 
+  // For the finder: how many claims exist on their found item and how far each has got. Never who
+  // claimed it and never the answers or what was found to match.
+  const FINDER_STATUS = { answering: 'in_progress', evaluating: 'in_progress', verified: 'verified', inconclusive: 'under_review', rejected: 'rejected', withdrawn: 'withdrawn', closed: 'closed' };
+  router.get('/:id/claims', ...userOnly, idParam, async (req, res) => {
+    const report = await loadOwnReport(req);
+    if (report.kind !== 'found') throw new HttpError(404, 'Report not found');
+    const claims = await Claim.find({ foundReportId: report._id }).sort({ createdAt: -1 }).limit(50);
+    res.json({ claims: claims.map((c) => ({ id: c._id.toString(), status: FINDER_STATUS[c.status], createdAt: c.createdAt.toISOString() })) });
+  });
+
   // Ranked possible matches for one of the caller's own active reports.
   router.get('/:id/matches', ...userOnly, idParam, matchLimiter, async (req, res) => {
     let report = await loadOwnReport(req, { withVectors: true });
@@ -340,6 +351,7 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
       matches: result.matches.filter((m) => byId.has(m.id)).map((m) => matchView(m, byId.get(m.id), venue)),
       meta: {
         considered: candidates.length,
+        kind: report.kind,
         stillAnalysing: unanalysed.length,
         yourReportAnalysed: report.embedState === 'done',
         calibration: result.calibration,

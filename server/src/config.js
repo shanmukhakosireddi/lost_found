@@ -12,6 +12,8 @@ const config = {
   authRateLimitMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
   reportRateLimitMax: Number(process.env.REPORT_RATE_LIMIT_MAX) || 30,
   matchRateLimitMax: Number(process.env.MATCH_RATE_LIMIT_MAX) || 60,
+  claimRateLimitMax: Number(process.env.CLAIM_RATE_LIMIT_MAX) || 30,
+  maxOpenClaims: Number(process.env.MAX_OPEN_CLAIMS) || 5,
   maxActiveReports: Number(process.env.MAX_ACTIVE_REPORTS) || 50,
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME,

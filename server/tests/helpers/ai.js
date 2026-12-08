@@ -22,6 +22,22 @@ function createFakeAi() {
     failEmbed: false,
     failMatch: null, // set to an HttpError to simulate the service being down
     matchResult: null, // optional (payload) => response
+    startCalls: [],
+    evaluateCalls: [],
+    failStart: false,
+    failEvaluate: null, // set to an HttpError to simulate the service failing during an evaluation
+    evaluateResult: null, // (payload, callNumber) => response; default asks one more round
+    async startVerification({ category }) {
+      ai.startCalls.push(category);
+      if (ai.failStart) throw new HttpError(503, 'down');
+      return ['Q1 specific?', 'Q2 specific?', 'Where and roughly when did you lose it?', 'Describe any marks.'];
+    },
+    async evaluate(payload) {
+      ai.evaluateCalls.push(payload);
+      if (ai.failEvaluate) throw ai.failEvaluate;
+      if (ai.evaluateResult) return ai.evaluateResult(payload, ai.evaluateCalls.length);
+      return needsMore(payload.rounds.length);
+    },
     async embed({ imageUrl, text }) {
       ai.embedCalls.push({ imageUrl, text });
       if (ai.failEmbed) throw new HttpError(503, 'down');
@@ -50,4 +66,22 @@ function createFakeAi() {
   return ai;
 }
 
-module.exports = { createFakeAi, vecFor, signals };
+const fact = (id, text, status, quote = null) => ({ id, text, status, quote });
+const needsMore = (n = 1) => ({
+  outcome: 'needs_more',
+  reason: 'needs_more',
+  facts: [fact('f1', 'dog photo on lock screen', 'not_addressed')],
+  next_questions: [`Follow-up ${n}a?`, `Follow-up ${n}b?`],
+  model: 'test/model',
+  prompt_version: 'test-v1',
+});
+const verdict = (outcome, reason = outcome) => ({
+  outcome,
+  reason,
+  facts: [fact('f1', 'dog photo on lock screen', outcome === 'verified' ? 'supported' : 'contradicted', 'a photo of my dog')],
+  next_questions: [],
+  model: 'test/model',
+  prompt_version: 'test-v1',
+});
+
+module.exports = { createFakeAi, vecFor, signals, needsMore, verdict };

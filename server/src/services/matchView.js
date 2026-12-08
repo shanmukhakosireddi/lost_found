@@ -61,4 +61,4 @@ function matchView(match, report, venue) {
   };
 }
 
-module.exports = { matchView, reasonsFor };
+module.exports = { matchView, candidateView, reasonsFor };

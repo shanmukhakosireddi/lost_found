@@ -34,7 +34,10 @@ let adminA;
 
 const as = (user) => `Bearer ${signToken(user)}`;
 
-beforeAll(connectTestDb);
+beforeAll(async () => {
+  await connectTestDb();
+  await User.init();
+});
 afterAll(disconnectTestDb);
 beforeEach(async () => {
   await clearDb();

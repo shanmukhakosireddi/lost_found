@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { fieldErrorsFromApi } from '../auth/validation.js';
 import ReportForm from '../components/ReportForm.jsx';
 import { useApiData } from '../hooks/useApiData.js';
+import { FINDER_CLAIM_LABELS } from '../lib/claimText.js';
 import { categoryLabel, formatWhen, KIND_LABELS, locationText, STATUS_LABELS } from '../lib/reportText.js';
 
 export default function ReportDetailPage() {
@@ -27,6 +28,7 @@ function ReportDetail({ id }) {
 
   const venueId = (saved ?? data?.report)?.venue.id;
   const venue = useApiData(editing && venueId ? `/api/venues/${venueId}` : null);
+  const claims = useApiData((saved ?? data?.report)?.kind === 'found' && !editing ? `/api/reports/${id}/claims` : null);
 
   if (user.role === 'admin') return <Navigate to="/" replace />;
 
@@ -146,6 +148,25 @@ function ReportDetail({ id }) {
                   </div>
                 )}
               </dl>
+
+              {report.kind === 'found' && (
+                <section aria-label="Claims on this item" className="mt-8 border-t border-neutral-200 pt-6">
+                  <h2 className="text-xs uppercase tracking-[0.2em] text-neutral-500">Claims on this item</h2>
+                  {claims.loading && <p role="status" className="mt-3 text-sm text-neutral-500">Loading…</p>}
+                  {claims.error && <p role="alert" className="mt-3 text-sm text-neutral-800">{claims.error.message}</p>}
+                  {claims.data && claims.data.claims.length === 0 && <p className="mt-3 text-sm text-neutral-600">No one has claimed this item yet.</p>}
+                  {claims.data && claims.data.claims.length > 0 && (
+                    <ul className="mt-3 space-y-1 text-sm text-neutral-800">
+                      {claims.data.claims.map((c) => (
+                        <li key={c.id}>
+                          {FINDER_CLAIM_LABELS[c.status]} <span className="text-neutral-500">· started {formatWhen(c.createdAt)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-3 text-xs text-neutral-500">You are never shown who claimed it or what they answered.</p>
+                </section>
+              )}
 
               {report.status === 'active' && (
                 <div className="mt-8 flex flex-wrap items-center gap-3">

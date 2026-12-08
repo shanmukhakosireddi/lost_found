@@ -2,9 +2,11 @@ import { Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import RequireAuth from './auth/RequireAuth.jsx';
 import RequireVenue from './auth/RequireVenue.jsx';
+import ClaimPage from './pages/ClaimPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import MatchesPage from './pages/MatchesPage.jsx';
+import MyClaimsPage from './pages/MyClaimsPage.jsx';
 import MyReportsPage from './pages/MyReportsPage.jsx';
 import NewReportPage from './pages/NewReportPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
@@ -31,6 +33,8 @@ export default function App() {
           ['/reports/new', <NewReportPage />],
           ['/reports/:id', <ReportDetailPage />],
           ['/reports/:id/matches', <MatchesPage />],
+          ['/claims', <MyClaimsPage />],
+          ['/claims/:id', <ClaimPage />],
         ].map(([path, page]) => (
           <Route
             key={path}

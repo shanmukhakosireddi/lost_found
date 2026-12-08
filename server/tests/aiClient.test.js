@@ -34,6 +34,29 @@ describe('ai client', () => {
     expect(calls[0].url).toBe('http://ai.test:8000/match');
   });
 
+  it('starts a verification and returns just the questions', async () => {
+    const { ai, calls } = client(() => ok({ questions: ['Q1?', 'Q2?'] }));
+    expect(await ai.startVerification({ category: 'phone' })).toEqual(['Q1?', 'Q2?']);
+    expect(calls[0].url).toBe('http://ai.test:8000/verify/start');
+    expect(calls[0].init.headers['X-Internal-Token']).toBe('shared-secret');
+    expect(JSON.parse(calls[0].init.body)).toEqual({ category: 'phone' });
+  });
+
+  it('sends an evaluation and returns the response untouched', async () => {
+    const reply = { outcome: 'verified', facts: [], next_questions: [] };
+    const { ai, calls } = client(() => ok(reply));
+    const payload = { category: 'phone', private_details: 'x, y', rounds: [], rounds_left: 3 };
+    expect(await ai.evaluate(payload)).toEqual(reply);
+    expect(calls[0].url).toBe('http://ai.test:8000/verify/evaluate');
+    expect(JSON.parse(calls[0].init.body)).toEqual(payload);
+  });
+
+  it('never logs the private details it sends', async () => {
+    const { ai } = client(() => fail(500, { detail: 'boom' }));
+    await ai.evaluate({ private_details: 'SECRETWORD-1234' }).catch(() => {});
+    expect(JSON.stringify(console.error.mock.calls)).not.toMatch(/SECRETWORD/);
+  });
+
   it('is unconfigured without a URL or token, and refuses to call out', async () => {
     const fetchImpl = jest.fn();
     for (const cfg of [{ baseUrl: '', token: 't' }, { baseUrl: 'http://x', token: '' }, { baseUrl: 'http://x', token: undefined }]) {

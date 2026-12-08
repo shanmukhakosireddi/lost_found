@@ -15,6 +15,7 @@ const base = {
   'GET /api/auth/me': jsonResponse(200, { user: sampleUser }),
   'GET /api/venues/v1': jsonResponse(200, { venue: sampleVenue }),
   'GET /api/reports/categories': jsonResponse(200, { categories: sampleCategories }),
+  'GET /api/reports/r2/claims': jsonResponse(200, { claims: [] }), // shown on found reports
 };
 
 beforeEach(() => {

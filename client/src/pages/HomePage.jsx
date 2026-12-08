@@ -27,6 +27,9 @@ export default function HomePage() {
           <Link to="/reports" className="rounded-full border border-neutral-900 px-5 py-2.5 text-sm">
             My reports
           </Link>
+          <Link to="/claims" className="rounded-full border border-neutral-900 px-5 py-2.5 text-sm">
+            My claims
+          </Link>
         </nav>
       )}
       <section aria-label="Your venue" className="mt-10 border-t border-neutral-200 pt-6">

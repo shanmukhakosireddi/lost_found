@@ -267,7 +267,7 @@ describe('what is sent to the AI service and what comes back', () => {
     expect(m.label).toBe('strong');
     expect(m.reasons).toEqual(expect.arrayContaining(['The photos look very similar', 'Reported in the same area', 'The descriptions look somewhat similar']));
     expect(m.signals).toHaveLength(3);
-    expect(res.body.meta).toMatchObject({ considered: 1, stillAnalysing: 0, yourReportAnalysed: true, calibration: { image: 'default', text: 'default' } });
+    expect(res.body.meta).toMatchObject({ kind: 'lost', considered: 1, stillAnalysing: 0, yourReportAnalysed: true, calibration: { image: 'default', text: 'default' } });
   });
 
   it('keeps the AI service order and ignores ids it was never sent', async () => {

@@ -2,7 +2,7 @@ const { HttpError } = require('../utils/httpError');
 
 // Talks to the Python AI service. Every call carries the shared secret; errors are translated to
 // generic messages, so nothing from the AI service (or its upstream providers) reaches a user.
-function createAiClient({ baseUrl, token, fetchImpl = fetch, embedTimeoutMs = 90000, matchTimeoutMs = 60000 }) {
+function createAiClient({ baseUrl, token, fetchImpl = fetch, embedTimeoutMs = 90000, matchTimeoutMs = 60000, verifyTimeoutMs = 90000 }) {
   const configured = Boolean(baseUrl && token);
 
   async function post(path, body, timeoutMs) {
@@ -36,6 +36,11 @@ function createAiClient({ baseUrl, token, fetchImpl = fetch, embedTimeoutMs = 90
       return { imageEmbedding: out.image_embedding || undefined, textEmbedding: out.text_embedding || undefined };
     },
     match: (payload) => post('/match', payload, matchTimeoutMs),
+    // Ownership verification. The private details travel only in `evaluate` requests, never back out.
+    async startVerification({ category }) {
+      return (await post('/verify/start', { category }, matchTimeoutMs)).questions;
+    },
+    evaluate: (payload) => post('/verify/evaluate', payload, verifyTimeoutMs),
   };
 }
 
