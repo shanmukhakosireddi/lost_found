@@ -1,3 +1,17 @@
+# Vercel reads dependencies from this file when it exists, so they are declared here too. Keep them identical to
+# requirements.txt (which `pip install -r` uses locally).
+[project]
+name = "lost-found-ai-service"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi==0.165.2",
+    "uvicorn==0.56.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "httpx==0.29.0",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
