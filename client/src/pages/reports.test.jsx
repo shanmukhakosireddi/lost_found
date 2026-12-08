@@ -160,7 +160,7 @@ describe('new report page', () => {
 
   it.each([
     [502, 'Image upload failed. Please try again.'],
-    [413, 'Image must be 5 MB or smaller'],
+    [413, 'Image must be 4 MB or smaller'],
     [409, 'You can have at most 50 active reports. Close some first.'],
   ])('shows a %s error from the server', async (status, message) => {
     routeFetch({ ...base, 'POST /api/reports': jsonResponse(status, { error: message }) });

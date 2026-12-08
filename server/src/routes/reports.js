@@ -1,4 +1,5 @@
 const express = require('express');
+const { waitUntil } = require('@vercel/functions');
 const config = require('../config');
 const Report = require('../models/Report');
 const Venue = require('../models/Venue');
@@ -106,6 +107,16 @@ async function loadOwnReport(req, { withPrivate = false, withVectors = false } =
   return report;
 }
 
+// On serverless hosting a function may be frozen as soon as it has answered. waitUntil asks the host to keep it
+// running until the background job is done. Anywhere else it does nothing and the job simply continues.
+function keepAlive(job) {
+  try {
+    waitUntil(job.catch(() => {}));
+  } catch {
+    // not running on Vercel
+  }
+}
+
 function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimiter }) {
   const router = express.Router();
   // Embedding runs after the response, so a slow AI service never blocks submitting a report.
@@ -114,6 +125,7 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
   const embedInBackground = (report) => {
     const job = embedReport(report, aiClient).finally(() => inFlight.delete(job));
     inFlight.add(job);
+    keepAlive(job);
   };
   router.idle = () => Promise.allSettled([...inFlight]);
   const userOnly = [authenticate, requireRole('user')];

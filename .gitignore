@@ -13,3 +13,4 @@ coverage/
 .DS_Store
 # Local photos used to fit the image calibration curve (never committed)
 ai-service/calibration-data/
+.vercel/

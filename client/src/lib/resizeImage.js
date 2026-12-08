@@ -2,7 +2,7 @@ export const MAX_DIMENSION = 1600;
 export const JPEG_QUALITY = 0.85;
 
 // Shrinks a photo to at most 1600px and re-encodes it as JPEG in the browser. Phone photos are often
-// 5-12 MB (the server accepts 5 MB), and drawing onto a canvas drops EXIF data such as GPS position.
+// 5-12 MB (the server accepts 4 MB), and drawing onto a canvas drops EXIF data such as GPS position.
 // The server enforces its own limits; this only keeps uploads small and private by default.
 export async function prepareImage(file) {
   if (!file.type.startsWith('image/')) throw new Error('Please choose an image file.');

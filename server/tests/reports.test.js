@@ -275,7 +275,7 @@ describe('creating a report', () => {
       expect(await Report.countDocuments()).toBe(0);
     });
 
-    it('rejects an image over 5 MB with 413', async () => {
+    it('rejects an image over 4 MB with 413', async () => {
       const big = Buffer.concat([jpeg(), Buffer.alloc(5 * 1024 * 1024)]);
       const res = await create(studentA, lost, image(big));
       expect(res.status).toBe(413);

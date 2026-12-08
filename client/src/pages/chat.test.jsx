@@ -100,13 +100,44 @@ describe('the chat', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, o]) => o?.method === 'POST' && url.endsWith('/read'))).toBe(true));
   });
 
-  it('says live updates are paused when the connection is refused, and still lets you write', async () => {
+  it('says replies come in by polling when the connection is refused, and still lets you write', async () => {
     withChat();
     renderApp('/claims/c1/chat');
     await screen.findByText('I found it at the library');
     act(() => live().fire('connect_error', new Error('nope')));
-    expect(await screen.findByText(/Live updates are paused/)).toBeInTheDocument();
+    expect(await screen.findByText(/Replies appear within a few seconds/)).toBeInTheDocument();
     expect(screen.getByLabelText('Your message')).toBeEnabled();
+  });
+
+  it('without a live connection it checks for new messages every few seconds and shows each one once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let calls = 0;
+      routeFetch({
+        ...base,
+        'GET /api/claims/c1/chat': () => {
+          calls += 1;
+          const messages = calls === 1 ? chat().messages : [...chat().messages, msg('m3', 'finder', 'On my way')];
+          return jsonResponse(200, { chat: chat({ messages, handover: { mine: false, theirs: calls > 2 } }) });
+        },
+      });
+      renderApp('/claims/c1/chat');
+      await screen.findByText('I found it at the library');
+      act(() => live().fire('connect_error', new Error('nope')));
+      await screen.findByText(/Replies appear within a few seconds/);
+      expect(screen.queryByText('On my way')).not.toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5100);
+      });
+      expect(await screen.findByText('On my way')).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5100);
+      });
+      await waitFor(() => expect(calls).toBeGreaterThanOrEqual(3));
+      expect(screen.getAllByText('On my way')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sends a message, shows it once, and clears the box', async () => {

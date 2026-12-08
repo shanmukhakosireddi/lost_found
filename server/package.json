@@ -3,6 +3,7 @@
     "version": "1.0.0",
     "main": "src/index.js",
     "dependencies": {
+        "@vercel/functions": "^3.12.2",
         "bcryptjs": "^3.0.3",
         "cloudinary": "^2.11.0",
         "cors": "^2.8.6",

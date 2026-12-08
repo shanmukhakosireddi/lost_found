@@ -7,6 +7,7 @@ import { useClaimSocket } from '../hooks/useClaimSocket.js';
 import { categoryLabel, formatWhen } from '../lib/reportText.js';
 
 const MAX_MESSAGE = 1000;
+const POLL_MS = 5000;
 
 export default function ChatPage() {
   const { id } = useParams();
@@ -39,6 +40,27 @@ function Chat({ id }) {
       else setExtra((e) => ({ ...e, handover: { ...(e.handover ?? chat.handover), theirs: true } }));
     },
   });
+
+  // Without a live socket (or when it drops) the page asks for news every few seconds while it is open.
+  const verified = chat?.status === 'verified';
+  useEffect(() => {
+    if (!verified || socketState !== 'offline') return undefined;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const fresh = (await apiRequest(`/api/claims/${id}/chat`, { token })).chat;
+        setExtra((e) => {
+          const known = new Set([...e.older, ...e.newer].map((m) => m.id));
+          const added = fresh.messages.filter((m) => !known.has(m.id));
+          // This request also marks the conversation as read on the server.
+          return { ...e, newer: [...e.newer, ...added], status: fresh.status, handover: fresh.handover };
+        });
+      } catch {
+        // try again at the next tick
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [verified, socketState, id, token]);
 
   const messages = chat ? [...extra.older, ...chat.messages.filter((m) => !extra.older.some((o) => o.id === m.id)), ...extra.newer.filter((m) => !chat.messages.some((c) => c.id === m.id))] : [];
   const status = extra.status ?? chat?.status;
@@ -137,7 +159,7 @@ function Chat({ id }) {
           )}
 
           {canSend && socketState === 'offline' && (
-            <p role="status" className="mt-4 text-xs text-neutral-500">Live updates are paused. You can still send messages; new replies appear when you reload.</p>
+            <p role="status" className="mt-4 text-xs text-neutral-500">Replies appear within a few seconds. You can keep sending messages.</p>
           )}
 
           <section aria-label="Messages" className="mt-6">
