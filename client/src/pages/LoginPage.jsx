@@ -14,7 +14,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (status === 'authenticated') {
-    return <Navigate to={location.state?.from?.pathname || (user?.role === 'admin' ? '/admin' : '/')} replace />;
+    return <Navigate to={location.state?.from?.pathname || (user?.role === 'admin' ? '/admin' : user?.role === 'system_admin' ? '/system' : '/')} replace />;
   }
 
   const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));

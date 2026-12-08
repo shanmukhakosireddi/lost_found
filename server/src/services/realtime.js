@@ -3,6 +3,7 @@ const { Server } = require('socket.io');
 const config = require('../config');
 const Claim = require('../models/Claim');
 const User = require('../models/User');
+const { tokenIsCurrent } = require('../middleware/auth');
 
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
 const MAX_ROOMS_PER_SOCKET = 20;
@@ -22,7 +23,7 @@ function attachRealtime(httpServer, { app, corsOrigin = config.clientOrigin } = 
       const payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
       const user = typeof payload.sub === 'string' ? await User.findById(payload.sub) : null;
       // Chat is for the two people of a claim. Administrators have no part in it.
-      if (!user || user.role !== 'user') return next(new Error('Authentication required'));
+      if (!user || user.role !== 'user' || !tokenIsCurrent(payload, user)) return next(new Error('Authentication required'));
       socket.data.userId = user._id.toString();
       return next();
     } catch {

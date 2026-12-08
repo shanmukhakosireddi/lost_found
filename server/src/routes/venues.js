@@ -78,7 +78,7 @@ const adminView = (venue) => ({ venue: venue.toPublic({ includeArchived: true })
 // ---- Any signed-in user -------------------------------------------------
 
 router.get('/', authenticate, async (req, res) => {
-  const venues = await Venue.find({}, 'name type description').sort({ name: 1 }).collation({ locale: 'en', strength: 2 });
+  const venues = await Venue.find({ archived: { $ne: true } }, 'name type description').sort({ name: 1 }).collation({ locale: 'en', strength: 2 });
   res.json({
     venues: venues.map((v) => ({ id: v._id.toString(), name: v.name, type: v.type, description: v.description || '' })),
   });
@@ -92,7 +92,7 @@ router.get('/:venueId', authenticate, idParams('venueId'), async (req, res) => {
 });
 
 router.post('/:venueId/join', authenticate, requireRole('user'), idParams('venueId'), async (req, res) => {
-  if (!(await Venue.exists({ _id: req.params.venueId }))) throw new HttpError(404, 'Venue not found');
+  if (!(await Venue.exists({ _id: req.params.venueId, archived: { $ne: true } }))) throw new HttpError(404, 'Venue not found');
   const user = await User.findByIdAndUpdate(req.user._id, { venueId: req.params.venueId }, { returnDocument: 'after' });
   res.json({ user: user.toPublic() });
 });

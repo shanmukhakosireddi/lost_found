@@ -9,6 +9,7 @@ const { createReportRoutes } = require('./routes/reports');
 const { createClaimRoutes } = require('./routes/claims');
 const { createChatRoutes } = require('./routes/chat');
 const { createAdminRoutes } = require('./routes/admin');
+const { createSystemRoutes } = require('./routes/system');
 const { createFlagRoutes } = require('./routes/flags');
 const { createImageStorage } = require('./services/imageStorage');
 const { createAiClient } = require('./services/aiClient');
@@ -86,6 +87,7 @@ function createApp({
   });
   app.use('/api/flags', createFlagRoutes({ createLimiter: flagLimiter }));
   app.use('/api/admin', createAdminRoutes());
+  app.use('/api/system', createSystemRoutes());
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Not found' });

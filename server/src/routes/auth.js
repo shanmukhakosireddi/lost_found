@@ -33,6 +33,8 @@ router.post('/login', validateBody(loginSchema), async (req, res) => {
   const user = await User.findOne({ email }).select('+passwordHash');
   const ok = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
   if (!user || !ok) throw new HttpError(401, 'Invalid email or password');
+  // Said only after the password was right, so it does not reveal which emails exist.
+  if (user.disabled) throw new HttpError(403, 'This account has been disabled. Contact a system administrator.');
   res.json({ token: signToken(user), user: user.toPublic() });
 });
 

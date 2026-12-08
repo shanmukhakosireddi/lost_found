@@ -23,6 +23,10 @@ import NewReportPage from './pages/NewReportPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 import ReportDetailPage from './pages/ReportDetailPage.jsx';
 import VenuePage from './pages/VenuePage.jsx';
+import SystemAdminsPage from './pages/system/SystemAdminsPage.jsx';
+import SystemAuditPage from './pages/system/SystemAuditPage.jsx';
+import SystemLayout from './pages/system/SystemLayout.jsx';
+import SystemVenuesPage from './pages/system/SystemVenuesPage.jsx';
 
 export default function App() {
   return (
@@ -55,6 +59,18 @@ export default function App() {
           <Route path="people" element={<AdminPeoplePage />} />
           <Route path="venue" element={<AdminVenuePage />} />
           <Route path="audit" element={<AdminAuditPage />} />
+        </Route>
+        <Route
+          path="/system"
+          element={
+            <RequireAuth>
+              <SystemLayout />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<SystemVenuesPage />} />
+          <Route path="admins" element={<SystemAdminsPage />} />
+          <Route path="audit" element={<SystemAuditPage />} />
         </Route>
         {[
           ['/', <HomePage />],

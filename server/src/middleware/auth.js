@@ -5,12 +5,15 @@ const { HttpError } = require('../utils/httpError');
 
 const JWT_ALGORITHM = 'HS256';
 
-function signToken(user) {
-  return jwt.sign({ sub: user._id.toString() }, config.jwtSecret, {
+// Shared by the HTTP and socket layers. Tokens carry the version the user had when they were issued.
+function signTokenFor(user) {
+  return jwt.sign({ sub: user._id.toString(), tv: user.tokenVersion || 0 }, config.jwtSecret, {
     algorithm: JWT_ALGORITHM,
     expiresIn: config.jwtExpiresIn,
   });
 }
+
+const tokenIsCurrent = (payload, user) => !user.disabled && (payload.tv || 0) === (user.tokenVersion || 0);
 
 // Verifies the token, then loads the user from the database. Role and venue are
 // always read from the database, never from the token or the request.
@@ -29,7 +32,7 @@ async function authenticate(req, res, next) {
   }
 
   const user = typeof payload.sub === 'string' ? await User.findById(payload.sub) : null;
-  if (!user) throw new HttpError(401, 'Invalid or expired token');
+  if (!user || !tokenIsCurrent(payload, user)) throw new HttpError(401, 'Invalid or expired token');
 
   req.user = user;
   next();
@@ -57,4 +60,4 @@ function requireVenueAccess(getVenueId = (req) => req.params.venueId) {
   };
 }
 
-module.exports = { signToken, authenticate, requireRole, requireVenueAccess };
+module.exports = { signToken: signTokenFor, tokenIsCurrent, authenticate, requireRole, requireVenueAccess };

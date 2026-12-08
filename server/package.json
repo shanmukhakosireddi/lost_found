@@ -31,6 +31,7 @@
         "test": "jest",
         "lint": "eslint .",
         "seed:admin": "node scripts/seed-admin.js",
+        "seed:system-admin": "node scripts/seed-system-admin.js",
         "seed:venue": "node scripts/seed-venue.js",
         "check:cloudinary": "node scripts/check-cloudinary.js"
     },

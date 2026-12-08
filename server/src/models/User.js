@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const ROLES = ['user', 'admin'];
+const ROLES = ['user', 'admin', 'system_admin'];
 
 const userSchema = new mongoose.Schema(
   {
@@ -19,6 +19,10 @@ const userSchema = new mongoose.Schema(
         'An admin must be assigned to a venue',
       ],
     },
+    // A disabled account cannot sign in and its tokens stop working. Set only by a system admin.
+    disabled: { type: Boolean, default: false },
+    // Bumped when a system admin resets the password, which signs the person out everywhere.
+    tokenVersion: { type: Number, default: 0 },
     // Venue-scoped restrictions set by that venue's admin: no new reports, claims or flags there.
     // The user can still sign in and see their own items. Never returned by the API.
     restrictions: {

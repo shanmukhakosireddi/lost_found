@@ -42,6 +42,8 @@ const venueSchema = new Schema(
     type: { type: String, enum: VENUE_TYPES, required: true },
     description: { type: String, trim: true, maxlength: 500 },
     coordinates: { type: coordinatesSchema, default: undefined },
+    // Archived venues are hidden from the public list and cannot be joined; nothing is deleted.
+    archived: { type: Boolean, default: false },
     areas: {
       type: [areaSchema],
       validate: [(v) => v.length <= MAX_AREAS, `A venue can have at most ${MAX_AREAS} areas`],

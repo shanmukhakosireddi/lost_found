@@ -21,6 +21,11 @@ export default function HomePage() {
           Open the admin dashboard
         </Link>
       )}
+      {user.role === 'system_admin' && (
+        <Link to="/system" className="mt-8 inline-block rounded-full bg-neutral-900 px-5 py-2.5 text-sm text-white">
+          Open system administration
+        </Link>
+      )}
       {user.role === 'user' && (
         <nav aria-label="Reports" className="mt-8 flex flex-wrap gap-3">
           <Link to="/reports/new?kind=lost" className="rounded-full bg-neutral-900 px-5 py-2.5 text-sm text-white">
@@ -37,6 +42,7 @@ export default function HomePage() {
           </Link>
         </nav>
       )}
+      {user.role !== 'system_admin' && (
       <section aria-label="Your venue" className="mt-10 border-t border-neutral-200 pt-6">
         <h2 className="text-xs uppercase tracking-[0.2em] text-neutral-500">Your venue</h2>
         {loading && <p role="status" className="mt-3 text-neutral-500">Loading venue…</p>}
@@ -73,6 +79,7 @@ export default function HomePage() {
           </Link>
         )}
       </section>
+      )}
 
       <button type="button" onClick={logout} className="mt-10 rounded-full border border-neutral-900 px-5 py-2 text-sm">
         Sign out
