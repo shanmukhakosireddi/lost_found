@@ -14,6 +14,8 @@ export const AUDIT_ACTIONS = {
   claim_approved: 'Approved a claim',
   claim_rejected: 'Rejected a claim',
   claim_info_requested: 'Asked a claimant for more information',
+  handover_marked_recovered: 'Marked a handover as recovered',
+  handover_reopened: 'Reopened an item after a failed handover',
   claim_closed_unavailable: 'Closed a claim (item no longer available)',
   report_taken_down: 'Took down a report',
   flag_dismissed: 'Dismissed a flag',

@@ -99,6 +99,12 @@ function Claim({ id }) {
             )}
           </p>
 
+          {(claim.status === 'verified' || claim.status === 'recovered') && (
+            <Link to={`/claims/${id}/chat`} className="mt-4 inline-block rounded-full bg-neutral-900 px-6 py-2.5 text-sm text-white">
+              {claim.status === 'verified' ? 'Chat with the finder' : 'See the conversation'}
+            </Link>
+          )}
+
           <ol className="mt-8 space-y-8">
             {claim.rounds.map((round, i) => (
               <li key={i}>
@@ -154,6 +160,7 @@ const BANNER = {
   rejected: 'bg-red-50 text-red-800',
   withdrawn: 'bg-neutral-100 text-neutral-700',
   closed: 'bg-neutral-100 text-neutral-700',
+  recovered: 'bg-emerald-50 text-emerald-900',
 };
 
 function AnswerForm({ questions, busy, onSubmit, followUpsLeft }) {

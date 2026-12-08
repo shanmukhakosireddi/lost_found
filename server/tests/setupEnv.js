@@ -9,5 +9,6 @@ process.env.REPORT_RATE_LIMIT_MAX = '1000';
 process.env.MATCH_RATE_LIMIT_MAX = '1000';
 process.env.CLAIM_RATE_LIMIT_MAX = '1000';
 process.env.FLAG_RATE_LIMIT_MAX = '1000';
+process.env.CHAT_RATE_LIMIT_MAX = '1000';
 // Tests use a fake AI service client and must never call a real one.
 process.env.INTERNAL_TOKEN = '';

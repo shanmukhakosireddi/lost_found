@@ -5,7 +5,7 @@ import { categoryLabel, formatWhen } from '../../lib/reportText.js';
 import { LoadError, Pager, ReasonForm, RestrictButton, useAdminAction } from './adminUi.jsx';
 
 const KINDS = [['', 'Lost and found'], ['lost', 'Lost'], ['found', 'Found']];
-const STATUSES = [['', 'Any status'], ['active', 'Active'], ['claimed', 'Claimed'], ['closed', 'Closed']];
+const STATUSES = [['', 'Any status'], ['active', 'Active'], ['claimed', 'Claimed'], ['recovered', 'Recovered'], ['closed', 'Closed']];
 
 export default function AdminReportsPage() {
   const [params, setParams] = useSearchParams();

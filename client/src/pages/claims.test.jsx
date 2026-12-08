@@ -161,7 +161,7 @@ describe('claim page', () => {
   });
 
   it.each([
-    ['verified', "Your answers matched the finder's details. Chat and handover are coming in a later update.", 'Verified'],
+    ['verified', "Your answers matched the finder's details. You can now chat with the finder to arrange the handover.", 'Verified'],
     ['inconclusive', 'We could not confirm ownership automatically. An administrator will review your claim.', 'Under review'],
     ['rejected', 'We could not verify that this item is yours.', 'Not verified'],
   ])('shows the %s outcome without any detail about why', async (status, message, label) => {

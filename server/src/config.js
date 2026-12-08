@@ -14,6 +14,9 @@ const config = {
   matchRateLimitMax: Number(process.env.MATCH_RATE_LIMIT_MAX) || 60,
   flagRateLimitMax: Number(process.env.FLAG_RATE_LIMIT_MAX) || 20,
   claimRateLimitMax: Number(process.env.CLAIM_RATE_LIMIT_MAX) || 30,
+  chatRateLimitMax: Number(process.env.CHAT_RATE_LIMIT_MAX) || 60,
+  messageRetentionDays: Number(process.env.MESSAGE_RETENTION_DAYS) || 30,
+  stuckHandoverDays: Number(process.env.STUCK_HANDOVER_DAYS) || 7,
   maxOpenClaims: Number(process.env.MAX_OPEN_CLAIMS) || 5,
   maxActiveReports: Number(process.env.MAX_ACTIVE_REPORTS) || 50,
   cloudinary: {

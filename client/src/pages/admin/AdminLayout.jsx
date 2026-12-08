@@ -6,6 +6,7 @@ const LINKS = [
   ['/admin/claims', 'Claims'],
   ['/admin/reports', 'Reports'],
   ['/admin/flags', 'Flags'],
+  ['/admin/handovers', 'Handovers'],
   ['/admin/people', 'Restrictions'],
   ['/admin/venue', 'Venue'],
   ['/admin/audit', 'Audit log'],

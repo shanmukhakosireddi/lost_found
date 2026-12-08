@@ -7,6 +7,7 @@ const authRoutes = require('./routes/auth');
 const venueRoutes = require('./routes/venues');
 const { createReportRoutes } = require('./routes/reports');
 const { createClaimRoutes } = require('./routes/claims');
+const { createChatRoutes } = require('./routes/chat');
 const { createAdminRoutes } = require('./routes/admin');
 const { createFlagRoutes } = require('./routes/flags');
 const { createImageStorage } = require('./services/imageStorage');
@@ -19,6 +20,7 @@ function createApp({
   matchRateLimitMax = config.matchRateLimitMax,
   claimRateLimitMax = config.claimRateLimitMax,
   flagRateLimitMax = config.flagRateLimitMax,
+  chatRateLimitMax = config.chatRateLimitMax,
   imageStorage = createImageStorage(config.cloudinary),
   aiClient = createAiClient({ baseUrl: config.aiServiceUrl, token: config.aiInternalToken }),
 } = {}) {
@@ -70,6 +72,9 @@ function createApp({
     legacyHeaders: false,
     message: { error: 'Too many claim requests, please try again later' },
   });
+  // Chat and handover first, so '/api/claims/unread' is not mistaken for a claim id. Both routers share the prefix.
+  app.locals.realtime = { emitToClaim() {}, close: async () => {} }; // replaced by the socket layer when serving
+  app.use('/api/claims', createChatRoutes({ rateLimitMax: chatRateLimitMax }));
   app.use('/api/claims', createClaimRoutes({ aiClient, createLimiter: claimLimiter }));
 
   const flagLimiter = rateLimit({

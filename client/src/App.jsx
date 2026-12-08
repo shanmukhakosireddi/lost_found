@@ -6,11 +6,13 @@ import AdminAuditPage from './pages/admin/AdminAuditPage.jsx';
 import AdminClaimPage from './pages/admin/AdminClaimPage.jsx';
 import AdminClaimsPage from './pages/admin/AdminClaimsPage.jsx';
 import AdminFlagsPage from './pages/admin/AdminFlagsPage.jsx';
+import AdminHandoversPage from './pages/admin/AdminHandoversPage.jsx';
 import AdminLayout from './pages/admin/AdminLayout.jsx';
 import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
 import AdminPeoplePage from './pages/admin/AdminPeoplePage.jsx';
 import AdminReportsPage from './pages/admin/AdminReportsPage.jsx';
 import AdminVenuePage from './pages/admin/AdminVenuePage.jsx';
+import ChatPage from './pages/ChatPage.jsx';
 import ClaimPage from './pages/ClaimPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -49,6 +51,7 @@ export default function App() {
           <Route path="claims/:id" element={<AdminClaimPage />} />
           <Route path="reports" element={<AdminReportsPage />} />
           <Route path="flags" element={<AdminFlagsPage />} />
+          <Route path="handovers" element={<AdminHandoversPage />} />
           <Route path="people" element={<AdminPeoplePage />} />
           <Route path="venue" element={<AdminVenuePage />} />
           <Route path="audit" element={<AdminAuditPage />} />
@@ -61,6 +64,7 @@ export default function App() {
           ['/reports/:id/matches', <MatchesPage />],
           ['/claims', <MyClaimsPage />],
           ['/claims/:id', <ClaimPage />],
+          ['/claims/:id/chat', <ChatPage />],
         ].map(([path, page]) => (
           <Route
             key={path}

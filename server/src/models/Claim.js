@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const { Schema } = mongoose;
 
-const STATUSES = ['answering', 'evaluating', 'verified', 'inconclusive', 'rejected', 'withdrawn', 'closed'];
+const STATUSES = ['answering', 'evaluating', 'verified', 'inconclusive', 'rejected', 'withdrawn', 'closed', 'recovered'];
 const OPEN_STATUSES = ['answering', 'evaluating'];
 const MAX_ADAPTIVE_ROUNDS = 3;
 const MAX_ADMIN_INFO_REQUESTS = 2;
@@ -43,6 +43,18 @@ const claimSchema = new Schema(
     status: { type: String, enum: STATUSES, default: 'answering', required: true },
     rounds: { type: [roundSchema], default: [] },
     adaptiveRoundsUsed: { type: Number, default: 0, min: 0, max: MAX_ADAPTIVE_ROUNDS },
+    // Chat and handover (Phase 7). Handover needs BOTH people to confirm; then the item is `recovered`.
+    verifiedAt: { type: Date },
+    recoveredAt: { type: Date },
+    handover: {
+      type: new Schema({ finderAt: { type: Date }, claimantAt: { type: Date } }, { _id: false }),
+      default: () => ({}),
+    },
+    // When each person last opened the chat, to count what they have not seen.
+    lastRead: {
+      type: new Schema({ finderAt: { type: Date }, claimantAt: { type: Date } }, { _id: false }),
+      default: () => ({}),
+    },
     adminInfoRequests: { type: Number, default: 0, min: 0, max: MAX_ADMIN_INFO_REQUESTS },
     // The administrator's decision on an inconclusive claim. The note is internal and never sent to users.
     decision: {

@@ -8,6 +8,7 @@ export default function MyClaimsPage() {
   const { user } = useAuth();
   const { data, error, loading, reload } = useApiData('/api/claims/mine');
   const categories = useApiData('/api/reports/categories');
+  const unread = useApiData(data?.claims.some((c) => c.status === 'verified') ? '/api/claims/unread' : null);
   if (user.role === 'admin') return <Navigate to="/" replace />;
 
   return (
@@ -47,7 +48,10 @@ export default function MyClaimsPage() {
                   </span>
                   <span className="text-sm text-neutral-500">Started {formatWhen(c.createdAt)}</span>
                 </span>
-                <span className="shrink-0 rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-700">{CLAIM_STATUS_LABELS[c.status]}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {unread.data?.unread?.[c.id] > 0 && <span className="rounded-full bg-neutral-900 px-2 py-0.5 text-xs text-white">{unread.data.unread[c.id]} new</span>}
+                  <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-700">{CLAIM_STATUS_LABELS[c.status]}</span>
+                </span>
               </Link>
             </li>
           ))}

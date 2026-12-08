@@ -291,7 +291,7 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
 
   // For the finder: how many claims exist on their found item and how far each has got. Never who
   // claimed it and never the answers or what was found to match.
-  const FINDER_STATUS = { answering: 'in_progress', evaluating: 'in_progress', verified: 'verified', inconclusive: 'under_review', rejected: 'rejected', withdrawn: 'withdrawn', closed: 'closed' };
+  const FINDER_STATUS = { answering: 'in_progress', evaluating: 'in_progress', verified: 'verified', recovered: 'recovered', inconclusive: 'under_review', rejected: 'rejected', withdrawn: 'withdrawn', closed: 'closed' };
   router.get('/:id/claims', ...userOnly, idParam, async (req, res) => {
     const report = await loadOwnReport(req);
     if (report.kind !== 'found') throw new HttpError(404, 'Report not found');

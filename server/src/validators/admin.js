@@ -17,6 +17,7 @@ const reportsQuerySchema = z.object({
 const flagsQuerySchema = z.object({ status: z.enum(['open', 'dismissed', 'actioned']).default('open'), page });
 const pageQuerySchema = z.object({ page });
 
+const handoverActionSchema = z.object({ action: z.enum(['recovered', 'reopen']), note: text(500) });
 const decisionSchema = z.object({ outcome: z.enum(['verified', 'rejected']), note: text(1000) });
 const infoRequestSchema = z.object({ questions: z.array(text(200)).min(1).max(3) });
 const takedownSchema = z.object({ reason: text(500) });
@@ -34,6 +35,7 @@ module.exports = {
   flagsQuerySchema,
   pageQuerySchema,
   decisionSchema,
+  handoverActionSchema,
   infoRequestSchema,
   takedownSchema,
   resolveFlagSchema,

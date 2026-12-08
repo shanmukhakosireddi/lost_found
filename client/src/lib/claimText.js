@@ -6,6 +6,7 @@ export const CLAIM_STATUS_LABELS = {
   rejected: 'Not verified',
   withdrawn: 'Withdrawn',
   closed: 'Closed',
+  recovered: 'Recovered',
 };
 
 // What a finder sees about a claim on their found item.
@@ -16,4 +17,5 @@ export const FINDER_CLAIM_LABELS = {
   rejected: 'Not verified',
   withdrawn: 'Withdrawn',
   closed: 'Closed',
+  recovered: 'Item handed over',
 };

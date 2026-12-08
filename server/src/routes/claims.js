@@ -20,7 +20,8 @@ const OUTCOMES = ['verified', 'rejected', 'inconclusive', 'needs_more'];
 const MESSAGES = {
   answering: 'Answer the questions below.',
   evaluating: 'Checking your answers…',
-  verified: "Your answers matched the finder's details. Chat and handover are coming in a later update.",
+  verified: "Your answers matched the finder's details. You can now chat with the finder to arrange the handover.",
+  recovered: 'This item has been returned to you.',
   inconclusive: 'We could not confirm ownership automatically. An administrator will review your claim.',
   rejected: 'We could not verify that this item is yours.',
   withdrawn: 'You withdrew this claim.',
@@ -205,7 +206,7 @@ function createClaimRoutes({ aiClient, createLimiter }) {
     } else if (result.outcome === 'verified') {
       // The first verified claim takes the item; the guard makes that safe when two finish at once.
       const taken = await Report.updateOne({ _id: found._id, status: 'active' }, { $set: { status: 'claimed' } });
-      update.$set = { status: taken.modifiedCount === 1 ? 'verified' : 'closed' };
+      update.$set = taken.modifiedCount === 1 ? { status: 'verified', verifiedAt: new Date() } : { status: 'closed' };
       if (taken.modifiedCount === 1) {
         await Report.updateOne({ _id: claim.lostReportId, status: 'active' }, { $set: { status: 'claimed' } });
         await Claim.updateMany(

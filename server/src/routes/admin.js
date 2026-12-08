@@ -9,7 +9,9 @@ const { UNDECIDED_STATUSES, MAX_ADMIN_INFO_REQUESTS } = require('../models/Claim
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const validators = require('../validators/admin');
+const config = require('../config');
 const { audit } = require('../services/audit');
+const { completeIfConfirmed, scheduleMessageExpiry } = require('./chat');
 const { buildClaimDetail, namesById, reportRow, openFlagCounts } = require('../services/adminView');
 const { candidateView } = require('../services/matchView');
 const { HttpError } = require('../utils/httpError');
@@ -23,6 +25,12 @@ function parseQuery(schema, req) {
     throw new HttpError(400, 'Validation failed', parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })));
   }
   return parsed.data;
+}
+
+// Verified claims where the handover has not finished after the waiting period.
+function stuckFilter() {
+  const cutoff = new Date(Date.now() - config.stuckHandoverDays * 24 * 60 * 60 * 1000);
+  return { status: 'verified', $or: [{ verifiedAt: { $lt: cutoff } }, { verifiedAt: { $exists: false }, updatedAt: { $lt: cutoff } }] };
 }
 
 const paged = (items, page, total) => ({ items, page, pageSize: PAGE_SIZE, total, hasMore: page * PAGE_SIZE < total });
@@ -51,11 +59,12 @@ function createAdminRoutes() {
   // ---- Overview -------------------------------------------------------------------------
   router.get('/overview', async (req, res) => {
     const venueId = req.venueId;
-    const [reportRows, claimRows, openFlags, restricted] = await Promise.all([
+    const [reportRows, claimRows, openFlags, restricted, stuckHandovers] = await Promise.all([
       Report.aggregate([{ $match: { venueId } }, { $group: { _id: { kind: '$kind', status: '$status' }, n: { $sum: 1 } } }]),
       Claim.aggregate([{ $match: { venueId } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
       Flag.countDocuments({ venueId, status: 'open' }),
       User.countDocuments({ role: 'user', 'restrictions.venueId': venueId }),
+      Claim.countDocuments({ venueId, ...stuckFilter() }),
     ]);
     const reports = { lost: {}, found: {} };
     for (const status of Report.STATUSES) {
@@ -65,14 +74,14 @@ function createAdminRoutes() {
     for (const r of reportRows) reports[r._id.kind][r._id.status] = r.n;
     const claims = Object.fromEntries(Claim.STATUSES.map((s) => [s, 0]));
     for (const r of claimRows) claims[r._id] = r.n;
-    res.json({ reports, claims, awaitingReview: claims.inconclusive, openFlags, restrictedUsers: restricted });
+    res.json({ reports, claims, awaitingReview: claims.inconclusive, openFlags, restrictedUsers: restricted, stuckHandovers });
   });
 
   // ---- Claims ---------------------------------------------------------------------------
   const QUEUES = {
     review: { filter: { status: 'inconclusive' }, sort: { updatedAt: 1, _id: 1 } }, // oldest first
     awaiting: { filter: { status: 'answering', 'rounds.kind': 'admin' }, sort: { updatedAt: -1, _id: -1 } },
-    decided: { filter: { status: { $in: ['verified', 'rejected'] }, 'decision.by': { $exists: true } }, sort: { updatedAt: -1, _id: -1 } },
+    decided: { filter: { status: { $in: ['verified', 'rejected', 'recovered'] }, 'decision.by': { $exists: true } }, sort: { updatedAt: -1, _id: -1 } },
   };
 
   router.get('/claims', async (req, res) => {
@@ -122,7 +131,7 @@ function createAdminRoutes() {
     const decision = { by: req.user._id, at: new Date(), outcome, note };
     const locked = await Claim.findOneAndUpdate(
       { _id: claim._id, venueId: req.venueId, status: 'inconclusive' },
-      { $set: { status: outcome, decision } },
+      { $set: { status: outcome, decision, ...(outcome === 'verified' && { verifiedAt: new Date() }) } },
       { returnDocument: 'after' },
     );
     if (!locked) throw new HttpError(409, 'This claim was already decided');
@@ -154,6 +163,63 @@ function createAdminRoutes() {
     );
     if (!updated) throw new HttpError(409, `You can ask for more information at most ${MAX_ADMIN_INFO_REQUESTS} times per claim`);
     await audit(req, 'claim_info_requested', 'claim', claim._id, questions.join(' | '));
+    res.json({ claim: await buildClaimDetail(claim._id, req.venueId) });
+  });
+
+  // ---- Handovers that did not finish ----------------------------------------------------
+  router.get('/handovers', async (req, res) => {
+    const { page } = parseQuery(validators.pageQuerySchema, req);
+    const filter = { venueId: req.venueId, ...stuckFilter() };
+    const [total, claims, venue] = await Promise.all([
+      Claim.countDocuments(filter),
+      skipLimit(Claim.find(filter).sort({ updatedAt: 1, _id: 1 }), page),
+      Venue.findById(req.venueId),
+    ]);
+    const reports = await Report.find({ _id: { $in: claims.map((c) => c.foundReportId) } });
+    const byId = new Map(reports.map((r) => [r._id.toString(), r]));
+    const names = await namesById(claims.flatMap((c) => [c.claimantId, c.finderId]));
+    const items = claims.map((c) => {
+      const since = c.verifiedAt || c.updatedAt;
+      const found = byId.get(c.foundReportId.toString());
+      return {
+        id: c._id.toString(),
+        verifiedAt: since.toISOString(),
+        daysWaiting: Math.floor((Date.now() - since.getTime()) / (24 * 60 * 60 * 1000)),
+        claimantName: names.get(c.claimantId.toString()) ?? 'Unknown',
+        finderName: names.get(c.finderId.toString()) ?? 'Unknown',
+        claimantConfirmed: Boolean(c.handover?.claimantAt),
+        finderConfirmed: Boolean(c.handover?.finderAt),
+        report: found ? candidateView(found, venue) : null,
+      };
+    });
+    res.json(paged(items, page, total));
+  });
+
+  router.post('/claims/:id/handover', validateBody(validators.handoverActionSchema), async (req, res) => {
+    const { action, note } = req.body;
+    const claim = await Claim.findOne({ _id: req.params.id, venueId: req.venueId });
+    if (!claim) throw new HttpError(404, 'Claim not found');
+    if (claim.status !== 'verified') throw new HttpError(409, 'Only a claim waiting for its handover can be changed');
+    if (action === 'recovered') {
+      // Counts as both people having confirmed. Only one request can win the status change.
+      const now = new Date();
+      await Claim.updateOne(
+        { _id: claim._id, status: 'verified' },
+        { $set: { 'handover.finderAt': claim.handover?.finderAt || now, 'handover.claimantAt': claim.handover?.claimantAt || now } },
+      );
+      const done = await completeIfConfirmed(claim._id);
+      if (!done) throw new HttpError(409, 'This handover was already completed');
+      req.app.locals.realtime?.emitToClaim(claim._id, 'handover', { from: 'admin', recovered: true });
+      await audit(req, 'handover_marked_recovered', 'claim', claim._id, note);
+    } else {
+      const reopened = await Claim.findOneAndUpdate({ _id: claim._id, venueId: req.venueId, status: 'verified' }, { $set: { status: 'closed' } }, { returnDocument: 'after' });
+      if (!reopened) throw new HttpError(409, 'This handover was already completed');
+      // The item goes back on the board; the claimant's own lost report becomes active again too.
+      await Report.updateMany({ _id: { $in: [claim.foundReportId, claim.lostReportId] }, venueId: req.venueId, status: 'claimed' }, { $set: { status: 'active' } });
+      await scheduleMessageExpiry(claim._id);
+      req.app.locals.realtime?.emitToClaim(claim._id, 'handover', { from: 'admin', recovered: false, closed: true });
+      await audit(req, 'handover_reopened', 'claim', claim._id, note);
+    }
     res.json({ claim: await buildClaimDetail(claim._id, req.venueId) });
   });
 

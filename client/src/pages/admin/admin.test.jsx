@@ -369,3 +369,45 @@ describe('venue editor', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Something broke'));
   });
 });
+
+describe('handovers that did not finish', () => {
+  const row = { id: 'c1', verifiedAt: '2026-02-20T10:00:00.000Z', daysWaiting: 12, claimantName: 'Alice', finderName: 'Bob', claimantConfirmed: false, finderConfirmed: true, report: card };
+
+  it('lists them with who confirmed, and an empty state', async () => {
+    routeFetch({ ...base, 'GET /api/admin/handovers': paged([row]) });
+    renderApp('/admin/handovers');
+    expect(await screen.findByText(/Finder Bob \(confirmed\) · Owner Alice \(not confirmed\) · waiting 12 days/)).toBeInTheDocument();
+  });
+
+  it('shows an empty state', async () => {
+    routeFetch({ ...base, 'GET /api/admin/handovers': paged([]) });
+    renderApp('/admin/handovers');
+    expect(await screen.findByText('No handovers are waiting too long.')).toBeInTheDocument();
+  });
+
+  it('marks one as recovered, with a reason, and refreshes the list', async () => {
+    let done = false;
+    const fetchMock = routeFetch({
+      ...base,
+      'GET /api/admin/handovers': () => paged(done ? [] : [row]),
+      'POST /api/admin/claims/c1/handover': () => ((done = true), jsonResponse(200, { claim: {} })),
+    });
+    renderApp('/admin/handovers');
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as recovered' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as recovered' }));
+    expect(await screen.findByText('Please write a reason')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/How do you know it was returned/), 'Seen at the desk');
+    await userEvent.click(screen.getByRole('button', { name: 'Mark as recovered' }));
+    expect(await screen.findByText('No handovers are waiting too long.')).toBeInTheDocument();
+    expect(bodyOf(fetchMock, 'POST', '/handover')).toEqual({ action: 'recovered', note: 'Seen at the desk' });
+  });
+
+  it('reopens one, and shows the server message when it fails', async () => {
+    routeFetch({ ...base, 'GET /api/admin/handovers': paged([row]), 'POST /api/admin/claims/c1/handover': jsonResponse(409, { error: 'This handover was already completed' }) });
+    renderApp('/admin/handovers');
+    await userEvent.click(await screen.findByRole('button', { name: 'Put the item back on the board' }));
+    await userEvent.type(screen.getByLabelText(/Why reopen/), 'Cannot reach the finder');
+    await userEvent.click(screen.getByRole('button', { name: 'Reopen the item' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('already completed');
+  });
+});

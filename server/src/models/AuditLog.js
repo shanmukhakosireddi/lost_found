@@ -7,6 +7,8 @@ const ACTIONS = [
   'claim_rejected',
   'claim_info_requested',
   'claim_closed_unavailable',
+  'handover_marked_recovered',
+  'handover_reopened',
   'report_taken_down',
   'flag_dismissed',
   'flag_actioned',

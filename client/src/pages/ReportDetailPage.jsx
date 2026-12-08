@@ -29,6 +29,8 @@ function ReportDetail({ id }) {
   const venueId = (saved ?? data?.report)?.venue.id;
   const venue = useApiData(editing && venueId ? `/api/venues/${venueId}` : null);
   const claims = useApiData((saved ?? data?.report)?.kind === 'found' && !editing ? `/api/reports/${id}/claims` : null);
+  // Only asked when there is a chat to count messages for.
+  const unread = useApiData(claims.data?.claims.some((c) => c.status === 'verified') ? '/api/claims/unread' : null);
 
   if (user.role === 'admin') return <Navigate to="/" replace />;
 
@@ -160,6 +162,12 @@ function ReportDetail({ id }) {
                       {claims.data.claims.map((c) => (
                         <li key={c.id}>
                           {FINDER_CLAIM_LABELS[c.status]} <span className="text-neutral-500">· started {formatWhen(c.createdAt)}</span>
+                          {(c.status === 'verified' || c.status === 'recovered') && (
+                            <Link to={`/claims/${c.id}/chat`} className="ml-3 underline">
+                              {c.status === 'verified' ? 'Open chat' : 'See the conversation'}
+                              {unread.data?.unread?.[c.id] > 0 && <span className="ml-2 rounded-full bg-neutral-900 px-2 py-0.5 text-xs text-white">{unread.data.unread[c.id]} new</span>}
+                            </Link>
+                          )}
                         </li>
                       ))}
                     </ul>
