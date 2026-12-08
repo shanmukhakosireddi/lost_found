@@ -1,28 +1,44 @@
 {
-    "name": "lost-found-server",
-    "version": "1.0.0",
-    "main": "src/index.js",
-    "dependencies": {
-        "cors": "^2.8.6",
-        "dotenv": "^18.0.10",
-        "express": "^5.3.0",
-        "helmet": "^8.3.0"
-    },
-    "devDependencies": {
-        "@eslint/js": "^10.0.1",
-        "eslint": "^10.16.0",
-        "globals": "^17.15.0",
-        "jest": "^30.5.2",
-        "supertest": "^7.3.2"
-    },
-    "scripts": {
-        "start": "node src/index.js",
-        "dev": "node --watch src/index.js",
-        "test": "jest",
-        "lint": "eslint ."
-    },
-    "engines": {
-        "node": ">=20"
-    },
-    "private": "true"
+    "name":  "lost-found-server",
+    "version":  "1.0.0",
+    "main":  "src/index.js",
+    "dependencies":  {
+                         "bcryptjs":  "^3.0.3",
+                         "cors":  "^2.8.6",
+                         "dotenv":  "^18.0.10",
+                         "express":  "^5.3.0",
+                         "express-rate-limit":  "^8.7.5",
+                         "helmet":  "^8.3.0",
+                         "jsonwebtoken":  "^9.0.3",
+                         "mongoose":  "^9.13.2",
+                         "zod":  "^4.6.7"
+                     },
+    "devDependencies":  {
+                            "@eslint/js":  "^10.0.1",
+                            "eslint":  "^10.16.0",
+                            "globals":  "^17.15.0",
+                            "jest":  "^30.5.2",
+                            "mongodb-memory-server":  "^11.4.0",
+                            "supertest":  "^7.3.2"
+                        },
+    "scripts":  {
+                    "start":  "node src/index.js",
+                    "dev":  "node --watch src/index.js",
+                    "test":  "jest",
+                    "lint":  "eslint .",
+                    "seed:admin":  "node scripts/seed-admin.js"
+                },
+    "engines":  {
+                    "node":  "\u003e=20"
+                },
+    "private":  "true",
+    "jest":  {
+                 "testEnvironment":  "node",
+                 "globalSetup":  "./tests/globalSetup.js",
+                 "globalTeardown":  "./tests/globalTeardown.js",
+                 "setupFiles":  [
+                                    "./tests/setupEnv.js"
+                                ],
+                 "testTimeout":  60000
+             }
 }
