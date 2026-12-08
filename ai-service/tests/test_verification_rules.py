@@ -124,9 +124,9 @@ def test_leak_check_without_facts_never_blocks():
 
 
 def test_question_bank_is_complete():
-    assert len(predefined_questions("phone")) == 4  # 2 specific + 2 generic
+    assert len(predefined_questions("phone")) == 6  # 4 specific + 2 generic
     assert predefined_questions("unknown-category") == predefined_questions("other")
     assert set(BY_CATEGORY) >= {"phone", "keys", "wallet_purse", "bag", "other"} and len(BY_CATEGORY) == 12
     for category in BY_CATEGORY:
-        assert len(set(predefined_questions(category))) == 4
+        assert len(set(predefined_questions(category))) == 6
     assert len(set(FALLBACK_POOL)) == len(FALLBACK_POOL) >= 6

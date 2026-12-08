@@ -23,12 +23,14 @@ function createFakeAi() {
     failMatch: null, // set to an HttpError to simulate the service being down
     matchResult: null, // optional (payload) => response
     startCalls: [],
+    startDetails: [], // the finder's private details, as sent to the AI service when a claim starts
     evaluateCalls: [],
     failStart: false,
     failEvaluate: null, // set to an HttpError to simulate the service failing during an evaluation
     evaluateResult: null, // (payload, callNumber) => response; default asks one more round
-    async startVerification({ category }) {
+    async startVerification({ category, privateDetails }) {
       ai.startCalls.push(category);
+      ai.startDetails.push(privateDetails);
       if (ai.failStart) throw new HttpError(503, 'down');
       return ['Q1 specific?', 'Q2 specific?', 'Where and roughly when did you lose it?', 'Describe any marks.'];
     },

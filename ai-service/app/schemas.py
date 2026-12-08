@@ -70,6 +70,8 @@ class EmbedResponse(BaseModel):
 
 class VerifyStartRequest(BaseModel):
     category: str = Field(min_length=1, max_length=40)
+    # The finder's private details, used only to aim the questions at the right features. Never returned.
+    private_details: str = Field(default="", max_length=2000)
 
 
 class VerifyStartResponse(BaseModel):

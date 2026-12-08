@@ -95,7 +95,7 @@ function createClaimRoutes({ aiClient, createLimiter }) {
       venueId: req.user.venueId,
       category: lost.category,
       userId: { $ne: req.user._id },
-    });
+    }).select('+privateDetails');
     if (!found) throw new HttpError(404, 'That item is not available to claim');
 
     if (await Claim.exists({ claimantId: req.user._id, foundReportId: found._id })) {
@@ -105,7 +105,7 @@ function createClaimRoutes({ aiClient, createLimiter }) {
       throw new HttpError(409, `You can have at most ${config.maxOpenClaims} open claims. Finish or withdraw one first.`);
     }
 
-    const questions = await aiClient.startVerification({ category: found.category });
+    const questions = await aiClient.startVerification({ category: found.category, privateDetails: found.privateDetails });
     try {
       const claim = await Claim.create({
         claimantId: req.user._id,

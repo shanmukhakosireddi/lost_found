@@ -42,7 +42,11 @@ def apply_quote_check(
 
 
 def _stem(word: str) -> str:
-    """Crude plural folding: puppies -> puppy, keys -> key, glass stays glass."""
+    """Crude folding of plurals and -ed/-ing: puppies -> puppy, keys -> key, cracked -> crack, glass stays glass."""
+    if len(word) > 5 and word.endswith("ing"):
+        return word[:-3]
+    if len(word) > 5 and word.endswith("ed"):
+        return word[:-2]
     if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"
     if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
@@ -59,12 +63,42 @@ def content_tokens(text: str) -> set[str]:
     return tokens
 
 
+_STOP3 = frozenset(
+    ["the", "and", "for", "are", "was", "you", "your", "how", "who", "why", "can", "has", "had", "but", "our", "out", "all", "one", "its", "not", "any", "did", "does", "use", "any", "off", "too", "she", "him", "her", "his", "yes", "may"]
+)
+
+
+def leak_tokens(text: str) -> set[str]:
+    """Like content_tokens, but also keeps 3-letter words: "dog", "red" and "cat" are exactly the values
+    a question must not give away. Only a short list of function words is ignored."""
+    tokens = set()
+    for w in re.findall(r"[a-z0-9]+", text.casefold()):
+        has_digit = any(c.isdigit() for c in w)
+        if (has_digit and len(w) >= 3) or (w.isalpha() and len(w) >= 3 and w not in _STOP and w not in _STOP3):
+            tokens.add(_stem(w))
+    return tokens
+
+
+_YES_NO_START = re.compile(r"^(is|are|was|were|do|does|did|has|have|had|can|could|will|would|should)\b", re.IGNORECASE)
+
+
+def looks_yes_no(question: str) -> bool:
+    """A yes/no question tells a guesser what to say and proves little: reject them."""
+    return bool(_YES_NO_START.match(question.strip()))
+
+
+def is_about_a_fact(question: str, facts: list[str]) -> bool:
+    """True if the question shares a word with one of the facts (after leaks are ruled out elsewhere, such a
+    shared word is a feature name like "lock screen"). Questions that are not are decoys or off-topic."""
+    return bool(leak_tokens(question) & set().union(*(leak_tokens(f) for f in facts))) if facts else False
+
+
 def leaks_private(question: str, facts: list[str], category: str) -> bool:
     """True if the question uses a distinctive word or number from the private facts.
 
     Words that belong to the topic ("lock screen", "case") are allowed; they come from the fixed question
     bank. A false alarm only costs a fallback question, so this errs on the side of blocking.
     """
-    secret = set().union(*(content_tokens(f) for f in facts)) if facts else set()
-    secret -= content_tokens(topic_vocabulary(category))
-    return bool(content_tokens(question) & secret)
+    secret = set().union(*(leak_tokens(f) for f in facts)) if facts else set()
+    secret -= leak_tokens(topic_vocabulary(category))
+    return bool(leak_tokens(question) & secret)

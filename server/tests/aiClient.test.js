@@ -36,10 +36,16 @@ describe('ai client', () => {
 
   it('starts a verification and returns just the questions', async () => {
     const { ai, calls } = client(() => ok({ questions: ['Q1?', 'Q2?'] }));
-    expect(await ai.startVerification({ category: 'phone' })).toEqual(['Q1?', 'Q2?']);
+    expect(await ai.startVerification({ category: 'phone', privateDetails: 'a, b' })).toEqual(['Q1?', 'Q2?']);
     expect(calls[0].url).toBe('http://ai.test:8000/verify/start');
     expect(calls[0].init.headers['X-Internal-Token']).toBe('shared-secret');
-    expect(JSON.parse(calls[0].init.body)).toEqual({ category: 'phone' });
+    expect(JSON.parse(calls[0].init.body)).toEqual({ category: 'phone', private_details: 'a, b' });
+  });
+
+  it('starts a verification without private details when there are none', async () => {
+    const { ai, calls } = client(() => ok({ questions: ['Q1?'] }));
+    await ai.startVerification({ category: 'phone' });
+    expect(JSON.parse(calls[0].init.body)).toEqual({ category: 'phone', private_details: '' });
   });
 
   it('sends an evaluation and returns the response untouched', async () => {

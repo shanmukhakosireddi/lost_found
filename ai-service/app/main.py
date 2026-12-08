@@ -24,7 +24,6 @@ from .scoring.matcher import rank
 from .scoring.params import ScoringParams, load_params
 from .verification import service as verification
 from .verification.llm import OpenRouterLLM, VerificationError
-from .verification.questions import predefined_questions
 
 
 @asynccontextmanager
@@ -125,9 +124,13 @@ def match(
     )
 
 @app.post("/verify/start", response_model=VerifyStartResponse, dependencies=[Depends(require_internal_token)])
-def verify_start(body: VerifyStartRequest) -> VerifyStartResponse:
-    # Round 1 is a fixed question set: no model involved.
-    return VerifyStartResponse(questions=predefined_questions(body.category))
+async def verify_start(
+    body: VerifyStartRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    llm: Annotated[OpenRouterLLM, Depends(get_llm)],
+) -> VerifyStartResponse:
+    # Opening questions aimed at the features behind the finder's details; the fixed bank if the model fails.
+    return VerifyStartResponse(questions=await verification.first_round(llm, body.category, body.private_details))
 
 
 @app.post("/verify/evaluate", response_model=EvaluateResponse, dependencies=[Depends(require_internal_token)])

@@ -37,8 +37,8 @@ function createAiClient({ baseUrl, token, fetchImpl = fetch, embedTimeoutMs = 90
     },
     match: (payload) => post('/match', payload, matchTimeoutMs),
     // Ownership verification. The private details travel only in `evaluate` requests, never back out.
-    async startVerification({ category }) {
-      return (await post('/verify/start', { category }, matchTimeoutMs)).questions;
+    async startVerification({ category, privateDetails }) {
+      return (await post('/verify/start', { category, private_details: privateDetails || '' }, verifyTimeoutMs)).questions;
     },
     evaluate: (payload) => post('/verify/evaluate', payload, verifyTimeoutMs),
   };

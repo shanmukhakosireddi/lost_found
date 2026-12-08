@@ -76,6 +76,8 @@ describe('starting a claim', () => {
     expect(c.report).toMatchObject({ id: found.id, kind: 'found', category: 'phone' });
     expect(res.text).not.toMatch(/SECRETWORD|4417|dog photo|privateDetails|finderId|userId|claimantId|evaluations/);
     expect(ai.startCalls).toEqual(['phone']);
+    // the AI service is told what to aim the questions at, but the claimant is never told
+    expect(ai.startDetails).toEqual([SECRET]);
     const doc = await Claim.findById(c.id);
     expect(doc.claimantId.toString()).toBe(alice.id);
     expect(doc.finderId.toString()).toBe(bob.id);
