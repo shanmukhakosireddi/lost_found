@@ -5,8 +5,15 @@ const { rateLimit } = require('express-rate-limit');
 const config = require('./config');
 const authRoutes = require('./routes/auth');
 const venueRoutes = require('./routes/venues');
+const { createReportRoutes } = require('./routes/reports');
+const { createImageStorage } = require('./services/imageStorage');
+const { HttpError } = require('./utils/httpError');
 
-function createApp({ authRateLimitMax = config.authRateLimitMax } = {}) {
+function createApp({
+  authRateLimitMax = config.authRateLimitMax,
+  reportRateLimitMax = config.reportRateLimitMax,
+  imageStorage = createImageStorage(config.cloudinary),
+} = {}) {
   const app = express();
   // Render and similar hosts put one proxy in front; needed for correct client IPs.
   app.set('trust proxy', 1);
@@ -30,6 +37,15 @@ function createApp({ authRateLimitMax = config.authRateLimitMax } = {}) {
   app.use('/api/auth', authRoutes);
   app.use('/api/venues', venueRoutes);
 
+  const reportCreateLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: reportRateLimitMax,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Too many reports submitted, please try again later' },
+  });
+  app.use('/api/reports', createReportRoutes({ imageStorage, createLimiter: reportCreateLimiter }));
+
   app.use((req, res) => {
     res.status(404).json({ error: 'Not found' });
   });
@@ -48,6 +64,10 @@ function createApp({ authRateLimitMax = config.authRateLimitMax } = {}) {
       const body = { error: err.expose ? err.message : 'Bad request' };
       if (err.details) body.details = err.details;
       return res.status(status).json(body);
+    }
+    // Deliberate 5xx answers (e.g. 502 upstream failure, 503 not configured) keep their status and message.
+    if (err instanceof HttpError && status >= 500 && status < 600) {
+      return res.status(status).json({ error: err.message });
     }
     console.error(err);
     return res.status(500).json({ error: 'Internal server error' });

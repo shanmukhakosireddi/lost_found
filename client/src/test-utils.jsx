@@ -38,3 +38,37 @@ export const sampleVenue = {
     { id: 'a2', name: 'Cafeteria', coordinates: null, nearbyAreaIds: [], archived: false, zones: [] },
   ],
 };
+export const sampleCategories = [
+  { id: 'phone', label: 'Phone' },
+  { id: 'keys', label: 'Keys' },
+  { id: 'wallet_purse', label: 'Wallet or purse' },
+];
+
+export const sampleReport = {
+  id: 'r1',
+  kind: 'lost',
+  category: 'phone',
+  description: 'Black phone with a cracked corner',
+  imageUrl: null,
+  occurredAt: '2026-03-01T10:30:00.000Z',
+  status: 'active',
+  venue: { id: 'v1', name: 'Demo Campus' },
+  location: { areaId: 'a1', areaName: 'Library', zoneId: 'z1', zoneName: 'Ground Floor', coordinates: null, landmark: '' },
+  createdAt: '2026-03-01T11:00:00.000Z',
+  updatedAt: '2026-03-01T11:00:00.000Z',
+};
+
+// Answers requests from a table keyed "METHOD /path". A value is a response, or a function
+// (options, url) => response. Any request that is not listed fails the test.
+export function routeFetch(routes) {
+  return mockFetch(
+    (url, options = {}) => {
+      const parsed = new URL(url);
+      const key = `${options.method || 'GET'} ${parsed.pathname}`;
+      const handler = routes[key];
+      if (!handler) throw new Error(`Unexpected request: ${key}`);
+      return typeof handler === 'function' ? handler(options, parsed) : handler;
+    },
+    { autoVenue: false },
+  );
+}

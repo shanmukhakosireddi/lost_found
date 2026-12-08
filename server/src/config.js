@@ -9,6 +9,13 @@ const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS) || 10,
   authRateLimitMax: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+  reportRateLimitMax: Number(process.env.REPORT_RATE_LIMIT_MAX) || 30,
+  maxActiveReports: Number(process.env.MAX_ACTIVE_REPORTS) || 50,
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+    apiKey: process.env.CLOUDINARY_API_KEY,
+    apiSecret: process.env.CLOUDINARY_API_SECRET,
+  },
 };
 
 // Called at startup (not at import) so tests can set their own env first.

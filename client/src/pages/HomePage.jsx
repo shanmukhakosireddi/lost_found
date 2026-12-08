@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useApiData } from '../hooks/useApiData.js';
 
-// Placeholder landing page for signed-in users. Reporting features arrive in later phases.
+// Landing page for signed-in users: report shortcuts and a summary of their venue.
 export default function HomePage() {
   const { user, logout } = useAuth();
   const { data, error, loading, reload } = useApiData(user.venueId ? `/api/venues/${user.venueId}` : null);
@@ -13,9 +13,22 @@ export default function HomePage() {
       <p className="text-xs uppercase tracking-[0.2em] text-neutral-500">Lost &amp; Found Detective</p>
       <h1 className="mt-3 font-serif text-4xl text-neutral-900">Hello, {user.name}</h1>
       <p className="mt-2 text-neutral-600">
-        Signed in as {user.email} ({user.role}). Reporting lost and found items is coming soon.
+        Signed in as {user.email} ({user.role}).
       </p>
 
+      {user.role === 'user' && (
+        <nav aria-label="Reports" className="mt-8 flex flex-wrap gap-3">
+          <Link to="/reports/new?kind=lost" className="rounded-full bg-neutral-900 px-5 py-2.5 text-sm text-white">
+            Report a lost item
+          </Link>
+          <Link to="/reports/new?kind=found" className="rounded-full bg-neutral-900 px-5 py-2.5 text-sm text-white">
+            Report a found item
+          </Link>
+          <Link to="/reports" className="rounded-full border border-neutral-900 px-5 py-2.5 text-sm">
+            My reports
+          </Link>
+        </nav>
+      )}
       <section aria-label="Your venue" className="mt-10 border-t border-neutral-200 pt-6">
         <h2 className="text-xs uppercase tracking-[0.2em] text-neutral-500">Your venue</h2>
         {loading && <p role="status" className="mt-3 text-neutral-500">Loading venue…</p>}

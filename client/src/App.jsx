@@ -4,7 +4,10 @@ import RequireAuth from './auth/RequireAuth.jsx';
 import RequireVenue from './auth/RequireVenue.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import MyReportsPage from './pages/MyReportsPage.jsx';
+import NewReportPage from './pages/NewReportPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
+import ReportDetailPage from './pages/ReportDetailPage.jsx';
 import VenuePage from './pages/VenuePage.jsx';
 
 export default function App() {
@@ -21,16 +24,22 @@ export default function App() {
             </RequireAuth>
           }
         />
-        <Route
-          path="/"
-          element={
-            <RequireAuth>
-              <RequireVenue>
-                <HomePage />
-              </RequireVenue>
-            </RequireAuth>
-          }
-        />
+        {[
+          ['/', <HomePage />],
+          ['/reports', <MyReportsPage />],
+          ['/reports/new', <NewReportPage />],
+          ['/reports/:id', <ReportDetailPage />],
+        ].map(([path, page]) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <RequireAuth>
+                <RequireVenue>{page}</RequireVenue>
+              </RequireAuth>
+            }
+          />
+        ))}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AuthProvider>
