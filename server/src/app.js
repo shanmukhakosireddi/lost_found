@@ -4,6 +4,7 @@ const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
 const config = require('./config');
 const authRoutes = require('./routes/auth');
+const venueRoutes = require('./routes/venues');
 
 function createApp({ authRateLimitMax = config.authRateLimitMax } = {}) {
   const app = express();
@@ -27,6 +28,7 @@ function createApp({ authRateLimitMax = config.authRateLimitMax } = {}) {
   app.use('/api/auth/login', authLimiter);
   app.use('/api/auth/register', authLimiter);
   app.use('/api/auth', authRoutes);
+  app.use('/api/venues', venueRoutes);
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Not found' });
@@ -34,6 +36,13 @@ function createApp({ authRateLimitMax = config.authRateLimitMax } = {}) {
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
+    if (err.name === 'ValidationError') {
+      const details = Object.values(err.errors || {}).map((e) => ({ path: e.path, message: e.message }));
+      return res.status(400).json({ error: 'Validation failed', details });
+    }
+    if (err.name === 'VersionError') {
+      return res.status(409).json({ error: 'This venue was changed by someone else. Reload and try again.' });
+    }
     const status = err.status ?? err.statusCode;
     if (status >= 400 && status < 500) {
       const body = { error: err.expose ? err.message : 'Bad request' };

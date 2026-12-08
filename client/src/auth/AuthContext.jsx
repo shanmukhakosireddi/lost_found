@@ -54,6 +54,14 @@ export function AuthProvider({ children }) {
     [startSession],
   );
 
+  const joinVenue = useCallback(
+    async (venueId) => {
+      const data = await apiRequest(`/api/venues/${venueId}/join`, { method: 'POST', token });
+      setUser(data.user);
+    },
+    [token],
+  );
+
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
@@ -67,8 +75,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, status, login, register, logout, retry }),
-    [user, token, status, login, register, logout, retry],
+    () => ({ user, token, status, login, register, joinVenue, logout, retry }),
+    [user, token, status, login, register, joinVenue, logout, retry],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
