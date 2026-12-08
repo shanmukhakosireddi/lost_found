@@ -1,8 +1,26 @@
+import { Navigate, Route, Routes } from 'react-router';
+import { AuthProvider } from './auth/AuthContext.jsx';
+import RequireAuth from './auth/RequireAuth.jsx';
+import HomePage from './pages/HomePage.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import RegisterPage from './pages/RegisterPage.jsx';
+
 export default function App() {
   return (
-    <main className="mx-auto max-w-2xl p-8">
-      <h1 className="text-3xl font-semibold">Lost &amp; Found Detective</h1>
-      <p className="mt-2 text-neutral-600">Scaffold is running.</p>
-    </main>
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route
+          path="/"
+          element={
+            <RequireAuth>
+              <HomePage />
+            </RequireAuth>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AuthProvider>
   );
 }
