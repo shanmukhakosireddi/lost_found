@@ -164,6 +164,8 @@ function MatchCard({ match, categories, canClaim, claiming, busy, onClaim }) {
             </button>
           )}
 
+          <FlagControl reportId={report.id} />
+
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer text-neutral-600 underline">How this was scored</summary>
             <ul className="mt-3 space-y-2">
@@ -186,5 +188,68 @@ function MatchCard({ match, categories, canClaim, claiming, busy, onClaim }) {
         </div>
       </div>
     </li>
+  );
+}
+
+
+const FLAG_REASONS = [
+  ['not_an_item', 'This is not a real item'],
+  ['inappropriate', 'Inappropriate content'],
+  ['spam_or_fake', 'Spam or fake'],
+  ['personal_information', 'Shows personal information'],
+  ['other', 'Something else'],
+];
+
+// Tells the venue's administrators that a listing looks wrong. The person flagging learns nothing more.
+function FlagControl({ reportId }) {
+  const { token } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('not_an_item');
+  const [state, setState] = useState({ busy: false, done: false, error: '' });
+
+  if (state.done) return <p role="status" className="mt-3 text-sm text-neutral-600">Thank you. The venue administrators will take a look.</p>;
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-3 block text-sm text-neutral-500 underline">
+        Report a problem with this listing
+      </button>
+    );
+  }
+  async function submit(event) {
+    event.preventDefault();
+    setState({ busy: true, done: false, error: '' });
+    try {
+      await apiRequest('/api/flags', { method: 'POST', body: { reportId, reason }, token });
+      setState({ busy: false, done: true, error: '' });
+    } catch (err) {
+      setState({ busy: false, done: err.status === 409, error: err.status === 409 ? '' : err.message });
+    }
+  }
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-2 text-sm">
+      <label className="block text-neutral-800">
+        What is wrong with this listing?
+        <select value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 block rounded-lg border border-neutral-300 px-2 py-1.5">
+          {FLAG_REASONS.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {state.error && (
+        <p role="alert" className="text-red-800">
+          {state.error}
+        </p>
+      )}
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={state.busy} className="rounded-full border border-neutral-900 px-4 py-1.5 disabled:opacity-60">
+          {state.busy ? 'Sending…' : 'Send report'}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="underline">
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }

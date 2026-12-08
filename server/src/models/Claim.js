@@ -5,10 +5,13 @@ const { Schema } = mongoose;
 const STATUSES = ['answering', 'evaluating', 'verified', 'inconclusive', 'rejected', 'withdrawn', 'closed'];
 const OPEN_STATUSES = ['answering', 'evaluating'];
 const MAX_ADAPTIVE_ROUNDS = 3;
+const MAX_ADMIN_INFO_REQUESTS = 2;
+// Claims that are not decided yet. When an item is claimed, every one of these on it is closed.
+const UNDECIDED_STATUSES = ['answering', 'evaluating', 'inconclusive'];
 
 const roundSchema = new Schema(
   {
-    kind: { type: String, enum: ['predefined', 'adaptive'], required: true },
+    kind: { type: String, enum: ['predefined', 'adaptive', 'admin'], required: true },
     questions: { type: [String], required: true },
     answers: { type: [String], default: undefined },
     answeredAt: { type: Date },
@@ -40,6 +43,20 @@ const claimSchema = new Schema(
     status: { type: String, enum: STATUSES, default: 'answering', required: true },
     rounds: { type: [roundSchema], default: [] },
     adaptiveRoundsUsed: { type: Number, default: 0, min: 0, max: MAX_ADAPTIVE_ROUNDS },
+    adminInfoRequests: { type: Number, default: 0, min: 0, max: MAX_ADMIN_INFO_REQUESTS },
+    // The administrator's decision on an inconclusive claim. The note is internal and never sent to users.
+    decision: {
+      type: new Schema(
+        {
+          by: { type: Schema.Types.ObjectId, required: true },
+          at: { type: Date, required: true },
+          outcome: { type: String, enum: ['verified', 'rejected'], required: true },
+          note: { type: String, trim: true, maxlength: 1000 },
+        },
+        { _id: false },
+      ),
+      select: false,
+    },
     evaluations: { type: [evaluationSchema], default: [], select: false },
   },
   { timestamps: true },
@@ -54,3 +71,5 @@ module.exports = mongoose.model('Claim', claimSchema);
 module.exports.STATUSES = STATUSES;
 module.exports.OPEN_STATUSES = OPEN_STATUSES;
 module.exports.MAX_ADAPTIVE_ROUNDS = MAX_ADAPTIVE_ROUNDS;
+module.exports.MAX_ADMIN_INFO_REQUESTS = MAX_ADMIN_INFO_REQUESTS;
+module.exports.UNDECIDED_STATUSES = UNDECIDED_STATUSES;

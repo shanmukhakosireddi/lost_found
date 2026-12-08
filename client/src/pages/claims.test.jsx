@@ -83,6 +83,25 @@ describe('starting a claim from a match', () => {
 });
 
 describe('claim page', () => {
+  it('shows an administrator’s questions as such, and lets the claimant answer them', async () => {
+    const asked = claim({
+      message: 'An administrator asked for more information. Answer the questions below.',
+      rounds: [
+        { kind: 'predefined', questions: QUESTIONS, answers: ['A dog', 'A scratch'] },
+        { kind: 'admin', questions: ['What colour is the case?'], answers: null },
+      ],
+      currentRound: 1,
+    });
+    const fetchMock = withClaim(asked, { 'POST /api/claims/c1/answers': jsonResponse(200, { claim: claim({ status: 'inconclusive', message: 'We could not confirm ownership automatically. An administrator will review your claim.', rounds: asked.rounds.map((r, i) => (i === 1 ? { ...r, answers: ['Blue'] } : r)), currentRound: null }) }) });
+    renderApp('/claims/c1');
+    expect(await screen.findByText('Questions from an administrator')).toBeInTheDocument();
+    expect(screen.getByText(/An administrator asked for more information/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('What colour is the case?'), 'Blue');
+    await userEvent.click(screen.getByRole('button', { name: 'Submit answers' }));
+    expect(await screen.findByText(/An administrator will review your claim/)).toBeInTheDocument();
+    expect(bodyOf(fetchMock, 'POST', '/answers')).toEqual({ answers: ['Blue'] });
+  });
+
   it('shows the item, the questions and the withdraw option', async () => {
     withClaim(claim());
     renderApp('/claims/c1');

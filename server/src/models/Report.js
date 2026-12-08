@@ -38,6 +38,12 @@ const reportSchema = new Schema(
     // Phase 4: cached embeddings. Never returned by any endpoint (select: false, and the owner
     // view lists its fields explicitly). `contentRev` goes up whenever the photo, description or
     // category changes, so stale vectors are never stored over a newer edit.
+    // Set when a venue admin takes the report down. The reason stays internal (select: false).
+    removedByAdmin: { type: Boolean, default: undefined },
+    moderation: {
+      type: new Schema({ by: Schema.Types.ObjectId, at: Date, reason: String }, { _id: false }),
+      select: false,
+    },
     contentRev: { type: Number, default: 0 },
     embedState: { type: String, enum: ['pending', 'done', 'failed'], default: 'pending' },
     imageEmbedding: { type: [Number], select: false, default: undefined },

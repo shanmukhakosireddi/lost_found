@@ -19,6 +19,23 @@ const userSchema = new mongoose.Schema(
         'An admin must be assigned to a venue',
       ],
     },
+    // Venue-scoped restrictions set by that venue's admin: no new reports, claims or flags there.
+    // The user can still sign in and see their own items. Never returned by the API.
+    restrictions: {
+      type: [
+        new mongoose.Schema(
+          {
+            venueId: { type: mongoose.Schema.Types.ObjectId, required: true },
+            reason: { type: String, trim: true, maxlength: 300 },
+            at: { type: Date, required: true },
+            by: { type: mongoose.Schema.Types.ObjectId, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+      select: false,
+    },
   },
   { timestamps: true },
 );

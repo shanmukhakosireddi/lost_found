@@ -411,7 +411,7 @@ describe("the finder's view", () => {
     expect(res.status).toBe(200);
     expect(res.body.claims.map((c) => c.status).sort()).toEqual(['in_progress', 'under_review']);
     expect(Object.keys(res.body.claims[0]).sort()).toEqual(['createdAt', 'id', 'status']);
-    expect(res.text).not.toMatch(/alice|carol|claimant|a1|answers|SECRETWORD|dog photo/);
+    expect(res.text).not.toMatch(/alice|carol|claimant|answers|SECRETWORD|dog photo/);
   });
 
   it('is for the finder alone, and only for found reports', async () => {

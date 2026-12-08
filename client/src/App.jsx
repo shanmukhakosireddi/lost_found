@@ -2,6 +2,15 @@ import { Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthContext.jsx';
 import RequireAuth from './auth/RequireAuth.jsx';
 import RequireVenue from './auth/RequireVenue.jsx';
+import AdminAuditPage from './pages/admin/AdminAuditPage.jsx';
+import AdminClaimPage from './pages/admin/AdminClaimPage.jsx';
+import AdminClaimsPage from './pages/admin/AdminClaimsPage.jsx';
+import AdminFlagsPage from './pages/admin/AdminFlagsPage.jsx';
+import AdminLayout from './pages/admin/AdminLayout.jsx';
+import AdminOverviewPage from './pages/admin/AdminOverviewPage.jsx';
+import AdminPeoplePage from './pages/admin/AdminPeoplePage.jsx';
+import AdminReportsPage from './pages/admin/AdminReportsPage.jsx';
+import AdminVenuePage from './pages/admin/AdminVenuePage.jsx';
 import ClaimPage from './pages/ClaimPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -27,6 +36,23 @@ export default function App() {
             </RequireAuth>
           }
         />
+        <Route
+          path="/admin"
+          element={
+            <RequireAuth>
+              <AdminLayout />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<AdminOverviewPage />} />
+          <Route path="claims" element={<AdminClaimsPage />} />
+          <Route path="claims/:id" element={<AdminClaimPage />} />
+          <Route path="reports" element={<AdminReportsPage />} />
+          <Route path="flags" element={<AdminFlagsPage />} />
+          <Route path="people" element={<AdminPeoplePage />} />
+          <Route path="venue" element={<AdminVenuePage />} />
+          <Route path="audit" element={<AdminAuditPage />} />
+        </Route>
         {[
           ['/', <HomePage />],
           ['/reports', <MyReportsPage />],

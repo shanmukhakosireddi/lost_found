@@ -11,6 +11,7 @@ const {
   zonePatchSchema,
 } = require('../validators/venue');
 const { HttpError } = require('../utils/httpError');
+const { audit } = require('../services/audit');
 
 const router = express.Router();
 
@@ -110,6 +111,7 @@ router.patch('/:venueId', ...adminGuard, validateBody(venuePatchSchema), async (
     if (err.code === 11000) throw new HttpError(409, 'A venue with that name already exists');
     throw err;
   }
+  await audit(req, 'venue_updated', 'venue', venue._id, `Changed: ${Object.keys(req.body).join(', ')}`);
   res.json(adminView(venue));
 });
 
@@ -119,6 +121,7 @@ router.post('/:venueId/areas', ...adminGuard, validateBody(areaCreateSchema), as
   assertNameFree(venue.areas, name);
   venue.areas.push({ name, coordinates: coordinates ?? undefined, nearbyAreaIds: resolveNearby(venue, nearbyAreaIds) });
   await venue.save();
+  await audit(req, 'area_added', 'venue', venue._id, `Area: ${name}`);
   res.status(201).json(adminView(venue));
 });
 
@@ -133,14 +136,17 @@ router.patch('/:venueId/areas/:areaId', ...adminGuard, idParams('areaId'), valid
   if ('coordinates' in req.body) applyOptional(area, 'coordinates', req.body.coordinates);
   if ('nearbyAreaIds' in req.body) area.nearbyAreaIds = resolveNearby(venue, req.body.nearbyAreaIds, area._id);
   await venue.save();
+  await audit(req, 'area_updated', 'venue', venue._id, `Area: ${area.name}`);
   res.json(adminView(venue));
 });
 
 // "Delete" archives, so existing reports that point at the area stay valid.
 router.delete('/:venueId/areas/:areaId', ...adminGuard, idParams('areaId'), async (req, res) => {
   const venue = await loadVenue(req);
-  findArea(venue, req.params.areaId).archived = true;
+  const area = findArea(venue, req.params.areaId);
+  area.archived = true;
   await venue.save();
+  await audit(req, 'area_archived', 'venue', venue._id, `Area: ${area.name}`);
   res.json(adminView(venue));
 });
 
@@ -150,6 +156,7 @@ router.post('/:venueId/areas/:areaId/zones', ...adminGuard, idParams('areaId'), 
   assertNameFree(area.zones, req.body.name);
   area.zones.push(req.body);
   await venue.save();
+  await audit(req, 'zone_added', 'venue', venue._id, `Zone: ${req.body.name} in ${area.name}`);
   res.status(201).json(adminView(venue));
 });
 
@@ -166,14 +173,18 @@ router.patch(
     if (!archived) assertNameFree(area.zones, name, zone._id);
     zone.set({ ...req.body, name, archived });
     await venue.save();
+    await audit(req, 'zone_updated', 'venue', venue._id, `Zone: ${name} in ${area.name}`);
     res.json(adminView(venue));
   },
 );
 
 router.delete('/:venueId/areas/:areaId/zones/:zoneId', ...adminGuard, idParams('areaId', 'zoneId'), async (req, res) => {
   const venue = await loadVenue(req);
-  findZone(findArea(venue, req.params.areaId), req.params.zoneId).archived = true;
+  const area = findArea(venue, req.params.areaId);
+  const zone = findZone(area, req.params.zoneId);
+  zone.archived = true;
   await venue.save();
+  await audit(req, 'zone_archived', 'venue', venue._id, `Zone: ${zone.name} in ${area.name}`);
   res.json(adminView(venue));
 });
 

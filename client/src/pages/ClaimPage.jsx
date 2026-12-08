@@ -103,7 +103,7 @@ function Claim({ id }) {
             {claim.rounds.map((round, i) => (
               <li key={i}>
                 <h2 className="text-xs uppercase tracking-[0.2em] text-neutral-500">
-                  {round.kind === 'predefined' ? 'First questions' : `Follow-up ${i}`}
+                  {round.kind === 'predefined' ? 'First questions' : round.kind === 'admin' ? 'Questions from an administrator' : `Follow-up ${i}`}
                 </h2>
                 {round.answers ? (
                   <dl className="mt-3 space-y-3">

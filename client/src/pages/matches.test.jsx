@@ -44,6 +44,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('flagging a listing', () => {
+  const flagFetch = (response) =>
+    routeFetch({ ...base, 'GET /api/reports/r1/matches': jsonResponse(200, { matches: [match()], meta: meta() }), 'POST /api/flags': response });
+
+  it('sends the reason and thanks the user without saying what happens next', async () => {
+    const fetchMock = flagFetch(jsonResponse(201, { ok: true }));
+    renderApp('/reports/r1/matches');
+    await userEvent.click(await screen.findByRole('button', { name: 'Report a problem with this listing' }));
+    await userEvent.selectOptions(screen.getByLabelText('What is wrong with this listing?'), 'spam_or_fake');
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByText(/administrators will take a look/)).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([url, o]) => o?.method === 'POST' && url.endsWith('/api/flags'));
+    expect(JSON.parse(call[1].body)).toEqual({ reportId: 'f1', reason: 'spam_or_fake' });
+  });
+
+  it('treats "already reported" as done, and shows other errors', async () => {
+    flagFetch(jsonResponse(409, { error: 'You have already reported this item' }));
+    renderApp('/reports/r1/matches');
+    await userEvent.click(await screen.findByRole('button', { name: 'Report a problem with this listing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByText(/administrators will take a look/)).toBeInTheDocument();
+  });
+
+  it('shows the server message when the account is restricted', async () => {
+    flagFetch(jsonResponse(403, { error: 'Your account is restricted from filing reports, claims or flags at this venue.' }));
+    renderApp('/reports/r1/matches');
+    await userEvent.click(await screen.findByRole('button', { name: 'Report a problem with this listing' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('restricted');
+    expect(screen.getByRole('button', { name: 'Send report' })).toBeEnabled();
+  });
+});
+
 describe('matches page', () => {
   it('is reachable from an active report', async () => {
     withMatches({ matches: [], meta: meta() });

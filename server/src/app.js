@@ -7,6 +7,8 @@ const authRoutes = require('./routes/auth');
 const venueRoutes = require('./routes/venues');
 const { createReportRoutes } = require('./routes/reports');
 const { createClaimRoutes } = require('./routes/claims');
+const { createAdminRoutes } = require('./routes/admin');
+const { createFlagRoutes } = require('./routes/flags');
 const { createImageStorage } = require('./services/imageStorage');
 const { createAiClient } = require('./services/aiClient');
 const { HttpError } = require('./utils/httpError');
@@ -16,6 +18,7 @@ function createApp({
   reportRateLimitMax = config.reportRateLimitMax,
   matchRateLimitMax = config.matchRateLimitMax,
   claimRateLimitMax = config.claimRateLimitMax,
+  flagRateLimitMax = config.flagRateLimitMax,
   imageStorage = createImageStorage(config.cloudinary),
   aiClient = createAiClient({ baseUrl: config.aiServiceUrl, token: config.aiInternalToken }),
 } = {}) {
@@ -68,6 +71,16 @@ function createApp({
     message: { error: 'Too many claim requests, please try again later' },
   });
   app.use('/api/claims', createClaimRoutes({ aiClient, createLimiter: claimLimiter }));
+
+  const flagLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: flagRateLimitMax,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Too many reports of problems, please try again later' },
+  });
+  app.use('/api/flags', createFlagRoutes({ createLimiter: flagLimiter }));
+  app.use('/api/admin', createAdminRoutes());
 
   app.use((req, res) => {
     res.status(404).json({ error: 'Not found' });

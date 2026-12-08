@@ -16,6 +16,11 @@ export default function HomePage() {
         Signed in as {user.email} ({user.role}).
       </p>
 
+      {user.role === 'admin' && (
+        <Link to="/admin" className="mt-8 inline-block rounded-full bg-neutral-900 px-5 py-2.5 text-sm text-white">
+          Open the admin dashboard
+        </Link>
+      )}
       {user.role === 'user' && (
         <nav aria-label="Reports" className="mt-8 flex flex-wrap gap-3">
           <Link to="/reports/new?kind=lost" className="rounded-full bg-neutral-900 px-5 py-2.5 text-sm text-white">

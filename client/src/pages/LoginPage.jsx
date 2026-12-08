@@ -6,7 +6,7 @@ import AuthLayout from '../components/AuthLayout.jsx';
 import Field from '../components/Field.jsx';
 
 export default function LoginPage() {
-  const { login, status } = useAuth();
+  const { login, status, user } = useAuth();
   const location = useLocation();
   const [form, setForm] = useState({ email: '', password: '' });
   const [fieldErrors, setFieldErrors] = useState({});
@@ -14,7 +14,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (status === 'authenticated') {
-    return <Navigate to={location.state?.from?.pathname || '/'} replace />;
+    return <Navigate to={location.state?.from?.pathname || (user?.role === 'admin' ? '/admin' : '/')} replace />;
   }
 
   const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));

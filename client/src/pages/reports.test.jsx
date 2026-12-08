@@ -252,6 +252,13 @@ describe('my reports page', () => {
 describe('report detail page', () => {
   const withReport = (report, extra = {}) => routeFetch({ ...base, [`GET /api/reports/${report.id}`]: jsonResponse(200, { report }), ...extra });
 
+  it('says when an administrator removed the report, without a reason', async () => {
+    withReport({ ...foundReport, status: 'closed', removedByAdmin: true });
+    renderApp('/reports/r2');
+    expect(await screen.findByText(/Removed by an administrator/)).toBeInTheDocument();
+    expect(screen.queryByText(/Withdrawn/)).not.toBeInTheDocument();
+  });
+
   it('shows the report, including private details for a found item', async () => {
     withReport(foundReport);
     renderApp('/reports/r2');

@@ -91,7 +91,7 @@ function ReportDetail({ id }) {
             </p>
           )}
           <p className="mt-6 text-xs uppercase tracking-[0.2em] text-neutral-500">
-            {KIND_LABELS[report.kind]} · {STATUS_LABELS[report.status]}
+            {KIND_LABELS[report.kind]} · {report.removedByAdmin ? 'Removed by an administrator' : STATUS_LABELS[report.status]}
           </p>
           <h1 className="mt-2 font-serif text-4xl text-neutral-900">{categoryLabel(categories.data?.categories, report.category)}</h1>
 

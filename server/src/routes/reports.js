@@ -12,6 +12,7 @@ const { HttpError } = require('../utils/httpError');
 const { embedReport } = require('../services/embedding');
 const { matchView } = require('../services/matchView');
 const Claim = require('../models/Claim');
+const { blockIfRestricted } = require('../middleware/restriction');
 
 const PAGE_SIZE = 20;
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
@@ -42,6 +43,7 @@ function ownerView(report, venues, { includePrivate = false } = {}) {
     imageUrl: report.image?.url || null,
     occurredAt: report.occurredAt.toISOString(),
     status: report.status,
+    removedByAdmin: report.removedByAdmin === true,
     venue: { id: report.venueId.toString(), name: venue ? venue.name : null },
     location: {
       areaId: report.location?.areaId ? report.location.areaId.toString() : null,
@@ -161,7 +163,7 @@ function createReportRoutes({ imageStorage, aiClient, createLimiter, matchLimite
     });
   });
 
-  router.post('/', ...userOnly, createLimiter, singleImage, validateBody(createReportSchema), async (req, res) => {
+  router.post('/', ...userOnly, blockIfRestricted, createLimiter, singleImage, validateBody(createReportSchema), async (req, res) => {
     const body = req.body;
     if (!req.user.venueId) throw new HttpError(409, 'Join a venue before filing a report');
 

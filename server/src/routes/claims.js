@@ -3,7 +3,8 @@ const config = require('../config');
 const Claim = require('../models/Claim');
 const Report = require('../models/Report');
 const Venue = require('../models/Venue');
-const { OPEN_STATUSES, MAX_ADAPTIVE_ROUNDS } = require('../models/Claim');
+const { OPEN_STATUSES, UNDECIDED_STATUSES, MAX_ADAPTIVE_ROUNDS } = require('../models/Claim');
+const { blockIfRestricted } = require('../middleware/restriction');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { createClaimSchema, answersSchema } = require('../validators/claim');
@@ -30,10 +31,11 @@ const fieldError = (path, message) => new HttpError(400, 'Validation failed', [{
 
 function claimantView(claim, report, venue) {
   const last = claim.rounds.length - 1;
+  const adminAsked = claim.status === 'answering' && claim.rounds[last]?.kind === 'admin';
   return {
     id: claim._id.toString(),
     status: claim.status,
-    message: MESSAGES[claim.status],
+    message: adminAsked ? 'An administrator asked for more information. Answer the questions below.' : MESSAGES[claim.status],
     report: report ? candidateView(report, venue) : null,
     rounds: claim.rounds.map((r) => ({ kind: r.kind, questions: [...r.questions], answers: r.answers ? [...r.answers] : null })),
     currentRound: claim.status === 'answering' ? last : null,
@@ -77,7 +79,7 @@ function createClaimRoutes({ aiClient, createLimiter }) {
     );
   }
 
-  router.post('/', ...userOnly, createLimiter, validateBody(createClaimSchema), async (req, res) => {
+  router.post('/', ...userOnly, blockIfRestricted, createLimiter, validateBody(createClaimSchema), async (req, res) => {
     if (!req.user.venueId) throw new HttpError(409, 'Join a venue before making a claim');
     const { foundReportId, lostReportId } = req.body;
 
@@ -151,11 +153,23 @@ function createClaimRoutes({ aiClient, createLimiter }) {
       throw new HttpError(409, MESSAGES.closed);
     }
 
+    // An administrator's question is read by the administrator, not by the model: record the answer and
+    // put the claim back in the review queue.
+    if (round.kind === 'admin') {
+      const back = await Claim.findOneAndUpdate(
+        { _id: claim._id, claimantId: req.user._id, status: 'answering' },
+        { $set: { status: 'inconclusive', [`rounds.${i}.answers`]: req.body.answers, [`rounds.${i}.answeredAt`]: new Date() } },
+        { returnDocument: 'after' },
+      );
+      if (!back) throw new HttpError(409, 'This claim is not waiting for answers');
+      return respondWith(res, 200, back);
+    }
+
     // Take the claim for evaluation. Only one request can win, so a double submit cannot run twice.
     const locked = await Claim.findOneAndUpdate(
       { _id: claim._id, claimantId: req.user._id, status: 'answering' },
       { $set: { status: 'evaluating', [`rounds.${i}.answers`]: req.body.answers, [`rounds.${i}.answeredAt`]: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!locked) throw new HttpError(409, 'This claim is already being checked');
 
@@ -195,7 +209,7 @@ function createClaimRoutes({ aiClient, createLimiter }) {
       if (taken.modifiedCount === 1) {
         await Report.updateOne({ _id: claim.lostReportId, status: 'active' }, { $set: { status: 'claimed' } });
         await Claim.updateMany(
-          { foundReportId: found._id, _id: { $ne: claim._id }, status: { $in: OPEN_STATUSES } },
+          { foundReportId: found._id, _id: { $ne: claim._id }, status: { $in: UNDECIDED_STATUSES } },
           { $set: { status: 'closed' } },
         );
       }
@@ -203,13 +217,13 @@ function createClaimRoutes({ aiClient, createLimiter }) {
       // rejected, or inconclusive (including "needs more" with nothing left to ask): a person decides.
       update.$set = { status: result.outcome === 'rejected' ? 'rejected' : 'inconclusive' };
     }
-    const done = await Claim.findOneAndUpdate({ _id: claim._id, status: 'evaluating' }, update, { new: true });
+    const done = await Claim.findOneAndUpdate({ _id: claim._id, status: 'evaluating' }, update, { returnDocument: 'after' });
     await respondWith(res, 200, done || (await Claim.findById(claim._id)));
   });
 
   router.delete('/:id', ...userOnly, idParam, async (req, res) => {
     const claim = await loadOwnClaim(req);
-    const done = await Claim.findOneAndUpdate({ _id: claim._id, status: 'answering' }, { $set: { status: 'withdrawn' } }, { new: true });
+    const done = await Claim.findOneAndUpdate({ _id: claim._id, status: 'answering' }, { $set: { status: 'withdrawn' } }, { returnDocument: 'after' });
     if (!done) throw new HttpError(409, 'This claim can no longer be withdrawn');
     await respondWith(res, 200, done);
   });
